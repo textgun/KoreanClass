@@ -29,6 +29,6 @@
 ## 남은 일 (이번 범위 밖)
 - [ ] 사용자가 Apps Script를 배포하고 주소를 `js/config.js`에 넣기
 - [ ] 실제 시트로 결과 한 줄이 들어오는지 확인
-- [ ] 배포 위치 정하기 (GitHub Pages 등)
+- [x] 배포 위치 정하기 → GitHub Pages (https://textgun.github.io/KoreanClass/)
 - [ ] 나머지 활동 7종 브라우저에서 끝까지 해 보기
 - [ ] 기존 Firestore에 있는 실제 단원 옮기기

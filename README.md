@@ -71,6 +71,13 @@ python3 -m http.server 8765
 
 그다음 브라우저에서 `http://localhost:8765`를 연다.
 
+## 배포
+
+학생에게 줄 주소. **https://textgun.github.io/KoreanClass/**
+
+GitHub Pages가 `main` 브랜치를 그대로 올린다. 빌드 단계는 없다.
+`main`에 푸시하면 1~2분 뒤 주소에 반영된다. 단원을 고치거나 `RESULTS_URL`을 넣은 뒤에도 커밋하고 푸시하면 된다.
+
 ## 테스트
 
 Node 22 이상이 필요하다. 외부 패키지는 쓰지 않는다.

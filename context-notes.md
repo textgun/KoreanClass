@@ -132,3 +132,25 @@ jsdom을 쓰지 않으니 설치할 것이 없다. 화면 그리기는 테스트
   가짜 SpreadsheetApp으로만 테스트했다. 배포 후 README 9단계로 한 줄이 들어오는지 봐야 한다
 - 활동 9종 중 브라우저에서 끝까지 해 본 것은 단어카드와 OX 퀴즈다. 두 결과 모두 보낼 상자에 들어갔다.
   나머지 7종은 기존 코드를 그대로 옮겼고 문제 생성만 테스트했다
+
+---
+
+# 배포 (2026-12-13)
+
+사용자가 GitHub Pages를 골랐다. 기존 KoreanLearning과 같은 방식(공개 저장소 + Pages)으로 맞췄다.
+
+- 저장소. https://github.com/textgun/KoreanClass (공개). 무료 계정에서 Pages를 쓰려면 공개여야 한다
+- 주소. https://textgun.github.io/KoreanClass/
+- 방식. `main` 브랜치 루트를 그대로 올린다. 빌드가 없어 Actions 워크플로를 두지 않았다
+- `.nojekyll`을 넣었다. 없으면 Pages가 Jekyll을 돌려 `_`로 시작하는 파일을 빼거나 md를 변환한다
+
+## 같은 도메인의 localStorage를 기존 앱과 나눠 쓴다
+
+`textgun.github.io` 아래에 KoreanLearning과 KoreanClass가 같이 있다. localStorage는 도메인(origin) 단위라
+두 앱이 같은 저장소를 본다. 새 앱의 키는 모두 `kc_`로 시작하고, 기존 앱은 `korean_`·`ai_`·`student_language`를 쓴다.
+겹치지 않는다. 새 키를 만들 때도 `kc_`를 붙여야 한다.
+
+## 확인
+
+- `https://textgun.github.io/KoreanClass/`와 `content/units.js`·`js/views.js`·`css/style.css`가 200으로 응답
+- 실제 Chrome에서 열어 이름 입력 화면이 뜨는 것까지 확인. 이름은 넣지 않았다
