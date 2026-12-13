@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<!-- 선생님 페이지: 학생 기록 보기·단원 추가/수정·AI로 단원 초안 만들기·AI 설정. Apps Script 웹 앱(Code.gs의 doGet)이 선생님 계정에만 준다 -->
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<title>한국어 수업 · 선생님</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    /* 학생 페이지(css/style.css)와 같은 색 */
+    --paper: #faf6ee; --card: #fffdf8; --ink: #39251f; --muted: #7d6c62;
+    --line: #e5ded3; --line-strong: #b6a89c;
+    --green: #3f8065; --green-deep: #326852; --green-soft: #dbe9dd;
+    --yellow: #f9d65c; --yellow-soft: #fdf1c4; --accent-ink: #7a5a12;
+    --red: #a43a2b; --red-soft: #f6ddd6;
+    --radius: 14px;
+  }
+  body { font-family: 'Noto Sans KR', system-ui, sans-serif; background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  button, input, select, textarea { font: inherit; color: inherit; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px 120px; }
+
+  header { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 18px; padding-bottom: 0; min-height: 60px; flex-wrap: wrap; }
+  .brand { font-weight: 800; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+  .brand-icon { width: 30px; height: 30px; border-radius: 9px; background: var(--yellow); display: grid; place-items: center; font-weight: 900; }
+  .brand small { font-weight: 500; color: var(--muted); }
+  nav { display: flex; gap: 4px; }
+  nav button { border: 0; background: none; padding: 8px 14px; border-radius: 999px; cursor: pointer; font-weight: 700; color: var(--muted); }
+  nav button[aria-current="page"] { background: var(--ink); color: var(--paper); }
+  .grow { flex: 1; }
+
+  h2 { font-size: 1.35rem; font-weight: 800; }
+  h3 { font-size: 1.05rem; font-weight: 800; margin-bottom: 6px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.85rem; }
+  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 24px 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 14px; }
+  .card.flush { padding: 0; overflow-x: auto; }
+  .empty { text-align: center; color: var(--muted); padding: 36px 18px; }
+  .note { background: var(--yellow-soft); border-radius: 10px; padding: 10px 14px; color: var(--accent-ink); margin: 10px 0; }
+  .err { background: var(--red-soft); color: var(--red); border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; margin: 10px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row.end { justify-content: flex-end; }
+
+  .btn { border: 1px solid var(--line-strong); background: var(--card); border-radius: 10px; padding: 8px 14px; cursor: pointer; font-weight: 700; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--ink); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--green-deep); }
+  .btn.accent { background: var(--yellow); border-color: var(--yellow); }
+  .btn.danger { color: var(--red); }
+  .btn.small { padding: 4px 10px; font-size: 0.85rem; border-radius: 8px; }
+  .link { border: 0; background: none; color: var(--green-deep); font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+  a { color: var(--green-deep); font-weight: 700; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 0.82rem; color: var(--muted); font-weight: 700; background: #f6f0e4; white-space: nowrap; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: #f7f1e6; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  .pct { display: inline-block; min-width: 52px; text-align: center; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; }
+  .pct.good { background: var(--green-soft); color: var(--green-deep); }
+  .pct.mid { background: var(--yellow-soft); color: var(--accent-ink); }
+  .pct.low { background: var(--red-soft); color: var(--red); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border-radius: 999px; background: #f1ebdf; font-size: 0.85rem; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; }
+  .stat b { display: block; font-size: 1.3rem; }
+
+  .unit-row { display: grid; grid-template-columns: 34px 1fr auto; gap: 12px; align-items: center; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .unit-row:last-child { border-bottom: 0; }
+  .unit-no { width: 30px; height: 30px; border-radius: 8px; background: #f1ebdf; display: grid; place-items: center; font-weight: 800; font-size: 0.85rem; }
+  .unit-title { font-weight: 700; }
+  .level { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid; margin-right: 6px; }
+
+  label.f { display: block; font-weight: 700; font-size: 0.85rem; margin: 12px 0 4px; }
+  input[type=text], input[type=password], select, textarea { width: 100%; border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 10px; background: #fff; }
+  textarea { resize: vertical; }
+  input:focus, select:focus, textarea:focus { outline: 2px solid var(--yellow); border-color: var(--ink); }
+  .section { margin-top: 26px; }
+  .section > .row { margin-bottom: 10px; }
+  .item { border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fff; }
+  .item-head { display: grid; grid-template-columns: 30px 1fr auto; gap: 8px; align-items: center; margin-bottom: 8px; }
+  .item-head.vocab { grid-template-columns: 30px 1.2fr 1.2fr 70px auto; }
+  .item-no { font-weight: 800; color: var(--muted); text-align: center; }
+  .langs { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 6px 10px; }
+  .lang { display: grid; grid-template-columns: 52px 1fr; gap: 6px; align-items: start; font-size: 0.82rem; }
+  .lang-tag { padding-top: 8px; color: var(--muted); white-space: nowrap; }
+  .sub { font-size: 0.82rem; color: var(--muted); font-weight: 700; margin: 10px 0 6px; }
+  .ex-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 6px; }
+  .opt-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; margin-bottom: 6px; }
+  .opt-row input[type=radio] { width: 18px; height: 18px; accent-color: var(--green); }
+  .savebar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); z-index: 20; }
+  .savebar .wrap { padding: 12px 20px; }
+  .savebar .err { max-height: 30vh; overflow-y: auto; }
+  /* 파일 고르기 칸은 숨기되 키보드로는 닿게 둔다 */
+  .sr-only { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+  .file-btn { position: relative; }
+  .file-btn:focus-within { outline: 2px solid var(--yellow); }
+
+  #toast { position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 10px 18px; border-radius: 999px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 40; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+  .backdrop { position: fixed; inset: 0; background: rgba(57,37,31,.35); display: grid; place-items: center; z-index: 50; padding: 20px; }
+  .modal { background: var(--card); border-radius: var(--radius); padding: 20px; max-width: 440px; width: 100%; }
+  .modal p { white-space: pre-wrap; margin-bottom: 16px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line-strong); border-top-color: var(--ink); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 0 12px 120px; }
+    .item-head.vocab { grid-template-columns: 30px 1fr 1fr; }
+    .item-head.vocab > :nth-child(4) { grid-column: 2; }
+    .unit-row { grid-template-columns: 34px 1fr; }
+    .unit-row .row.end { grid-column: 1 / -1; justify-content: flex-start; }
+    .ex-row { grid-template-columns: 1fr auto; }
+    .ex-row > :nth-child(2) { grid-column: 1; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+// js/config.js의 LANGS·LEVELS와 같아야 한다
+const LANGS = [
+  { code: 'en', name: 'English', flag: '🇺🇸' }, { code: 'zh', name: '中文', flag: '🇨🇳' },
+  { code: 'ja', name: '日本語', flag: '🇯🇵' }, { code: 'th', name: 'ภาษาไทย', flag: '🇹🇭' },
+  { code: 'es', name: 'Español', flag: '🇪🇸' }, { code: 'vi', name: 'Tiếng Việt', flag: '🇻🇳' },
+  { code: 'ne', name: 'नेपाली', flag: '🇳🇵' }, { code: 'hi', name: 'हिन्दी', flag: '🇮🇳' }
+];
+const LEVELS = [
+  { code: 'basic', name: '기초', color: '#326852' }, { code: 'intermediate', name: '중급', color: '#47739e' },
+  { code: 'advanced', name: '고급', color: '#ad5029' }, { code: 'master', name: '마스터', color: '#6a58a8' }
+];
+const STUDENT_URL = 'https://textgun.github.io/KoreanClass/';
+const RESULT_ROWS_MAX = 3000;           // Code.gs와 같다
+const PDF_MAX = 15 * 1024 * 1024;       // Claude·Gemini 모두 이보다 큰 PDF는 받지 않거나 느리다
+
+const S = {
+  tab: 'records', loading: true, loadError: '', busy: '',
+  units: [], results: [], students: [], settings: null,
+  student: null,          // 기록 탭에서 고른 학생 이름
+  panel: null,            // 단원 탭의 'ai' 또는 'import'
+  editor: null,           // { unit, fromAi, dirty, error }
+  ai: { text: '', file: null, level: 'basic', provider: null, running: false, error: '' },
+  importText: '', importError: '',
+  settingsForm: null
+};
+
+/* ---------- 도우미 ----------
+   시트에서 온 값(학생 이름 등)은 누구나 보낼 수 있다. 모든 글은 글자 노드로만 넣고 innerHTML은 쓰지 않는다 */
+
+function el(tag, attrs, children) {
+  const n = document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'checked' || k === 'disabled') n[k] = v;
+    else n.setAttribute(k, v === true ? '' : String(v));
+  }
+  [].concat(children == null ? [] : children).forEach(c => {
+    if (c == null || c === false) return;
+    n.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+  });
+  return n;
+}
+
+function call(name, ...args) {
+  return new Promise((resolve, reject) => {
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args);
+  });
+}
+const msg = (e) => String((e && e.message) || e).replace(/^(Error|Exception):\s*/, '');
+const clone = (v) => JSON.parse(JSON.stringify(v));
+const pad = (n) => String(n).padStart(2, '0');
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d)) return '-';
+  const y = d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '. ' : '';
+  return `${y}${d.getMonth() + 1}. ${d.getDate()}. ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function pct(p) {
+  return el('span', { class: 'pct ' + (p >= 80 ? 'good' : p >= 50 ? 'mid' : 'low') }, `${p}%`);
+}
+function levelChip(code) {
+  const l = LEVELS.find(x => x.code === code) || LEVELS[0];
+  return el('span', { class: 'level', style: `color:${l.color}; border-color:${l.color}66; background:${l.color}12` }, l.name);
+}
+
+let toastTimer;
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// confirm() 대신 쓰는 확인 창. 웹 앱은 다른 주소의 iframe 안에서 열려 브라우저가 confirm을 막을 수 있다
+function ask(message, okLabel) {
+  return new Promise(resolve => {
+    const root = document.getElementById('modal');
+    const close = (v) => { root.replaceChildren(); resolve(v); };
+    root.replaceChildren(el('div', { class: 'backdrop' }, el('div', { class: 'modal', role: 'dialog' }, [
+      el('p', {}, message),
+      el('div', { class: 'row end' }, [
+        el('button', { class: 'btn', onclick: () => close(false) }, '취소'),
+        el('button', { class: 'btn primary', onclick: () => close(true) }, okLabel || '확인')
+      ])
+    ])));
+  });
+}
+
+/* ---------- 화면 ---------- */
+
+function render(toTop) {
+  const y = window.scrollY;
+  const app = document.getElementById('app');
+  const main = el('main', { class: 'wrap' }, renderMain());
+  app.replaceChildren(renderHeader(), main);
+  // 편집기의 저장 막대는 화면 아래에 붙어 있다. 오류가 길어 막대가 커져도 마지막 칸이 가리지 않게 그만큼 띄운다
+  const bar = main.querySelector('.savebar');
+  if (bar) main.style.paddingBottom = (bar.offsetHeight + 24) + 'px';
+  window.scrollTo(0, toTop ? 0 : y);
+}
+
+function renderHeader() {
+  const tabs = [['records', '학생 기록'], ['units', '단원'], ['settings', '설정']];
+  return el('header', {}, el('div', { class: 'wrap' }, [
+    el('div', { class: 'brand' }, [el('span', { class: 'brand-icon' }, 'ㅁ'), '말이음', el('small', {}, '선생님')]),
+    el('nav', {}, tabs.map(([id, name]) => el('button', { 'aria-current': S.tab === id ? 'page' : null, onclick: () => go(id) }, name))),
+    el('span', { class: 'grow' }),
+    el('a', { href: STUDENT_URL, target: '_blank', rel: 'noopener', class: 'small' }, '학생 페이지 열기 ↗')
+  ]));
+}
+
+async function go(tab) {
+  if (S.editor && S.editor.dirty && !(await ask('저장하지 않은 단원이 있어요. 나갈까요?', '나가기'))) return;
+  S.editor = null;
+  S.tab = tab;
+  S.student = null;
+  render(true);
+}
+
+function renderMain() {
+  if (S.loading) return el('div', { class: 'card empty' }, [el('span', { class: 'spinner' }), '불러오는 중이에요…']);
+  if (S.loadError) {
+    return el('div', { class: 'card' }, [
+      el('div', { class: 'err' }, S.loadError),
+      el('button', { class: 'btn', onclick: load }, '다시 시도')
+    ]);
+  }
+  if (S.tab === 'units') return S.editor ? renderEditor() : renderUnits();
+  if (S.tab === 'settings') return renderSettings();
+  return S.student ? renderStudentDetail(S.student) : renderRecords();
+}
+
+async function load() {
+  S.loading = true; S.loadError = '';
+  render();
+  try {
+    const d = await call('teacherLoad');
+    S.units = d.units; S.results = d.results; S.students = d.students; S.settings = d.settings;
+  } catch (e) {
+    S.loadError = '불러오지 못했어요. ' + msg(e);
+  }
+  S.loading = false;
+  render();
+}
+
+/* ---------- 학생 기록 ---------- */
+
+function renderRecords() {
+  const box = el('div');
+  box.appendChild(el('div', { class: 'bar' }, [
+    el('h2', {}, '학생 기록'),
+    el('span', { class: 'muted' }, S.students.length ? `학생 ${S.students.length}명 · 활동 ${S.results.length}개` : ''),
+    el('span', { class: 'grow' }),
+    el('button', { class: 'btn', onclick: load }, '새로고침')
+  ]));
+  if (S.students.length === 0) {
+    box.appendChild(el('div', { class: 'card empty' }, '아직 기록이 없어요. 학생이 활동을 하나 끝내면 여기에 보여요.'));
+    return box;
+  }
+  const head = el('tr', {}, [el('th', {}, '이름'), el('th', { class: 'num' }, '활동'), el('th', { class: 'num' }, '최근 7일'), el('th', { class: 'num' }, '평균 정답률'), el('th', {}, '마지막 학습')]);
+  const body = el('tbody', {}, S.students.map(s => el('tr', { class: 'clickable', onclick: () => { S.student = s.name; render(true); } }, [
+    el('td', {}, el('button', { class: 'link' }, s.name)),
+    el('td', { class: 'num' }, s.count),
+    el('td', { class: 'num' }, s.recent7),
+    el('td', { class: 'num' }, pct(s.avgPercent)),
+    el('td', {}, fmtDate(s.lastAt))
+  ])));
+  box.appendChild(el('div', { class: 'card flush' }, el('table', {}, [el('thead', {}, head), body])));
+  box.appendChild(el('p', { class: 'muted small' }, S.results.length >= RESULT_ROWS_MAX
+    ? `최근 활동 ${RESULT_ROWS_MAX}개까지 보여요. 더 오래된 기록은 구글 시트의 '결과' 탭에 있어요.`
+    : `이름을 누르면 그 학생의 활동을 볼 수 있어요. 원본은 구글 시트의 '결과' 탭에 있어요.`));
+  return box;
+}
+
+function renderStudentDetail(name) {
+  const rows = S.results.filter(r => r.student === name).sort((a, b) => (a.studiedAt < b.studiedAt ? 1 : -1));
+  const sum = S.students.find(s => s.name === name) || { count: 0, recent7: 0, avgPercent: 0 };
+  const box = el('div');
+  box.appendChild(el('div', { class: 'bar' }, [
+    el('button', { class: 'btn small', onclick: () => { S.student = null; render(true); } }, '← 모든 학생'),
+    el('h2', {}, name)
+  ]));
+  box.appendChild(el('div', { class: 'row', style: 'margin-bottom:14px' }, [
+    el('div', { class: 'stat' }, [el('b', {}, sum.count), el('span', { class: 'muted small' }, '활동')]),
+    el('div', { class: 'stat' }, [el('b', {}, sum.recent7), el('span', { class: 'muted small' }, '최근 7일')]),
+    el('div', { class: 'stat' }, [el('b', {}, `${sum.avgPercent}%`), el('span', { class: 'muted small' }, '평균 정답률')])
+  ]));
+
+  // 단원마다 해 본 활동과 그 활동의 최고 정답률
+  const byUnit = new Map();
+  rows.forEach(r => {
+    if (!byUnit.has(r.unit)) byUnit.set(r.unit, new Map());
+    const m = byUnit.get(r.unit);
+    m.set(r.activity, Math.max(m.has(r.activity) ? m.get(r.activity) : 0, r.percent));
+  });
+  const units = el('div', { class: 'card' }, [el('h3', {}, '단원별 최고 정답률')]);
+  byUnit.forEach((acts, unit) => {
+    units.appendChild(el('div', { style: 'margin-top:10px' }, [
+      el('div', { style: 'font-weight:700; margin-bottom:6px' }, unit || '(단원 없음)'),
+      el('div', { class: 'chips' }, Array.from(acts, ([act, p]) => el('span', { class: 'chip' }, [act, pct(p)])))
+    ]));
+  });
+  box.appendChild(units);
+
+  const head = el('tr', {}, ['학습 시각', '단원', '활동', '점수', '정답 · 오답', '정답률'].map((h, i) => el('th', { class: i >= 3 ? 'num' : null }, h)));
+  const body = el('tbody', {}, rows.map(r => el('tr', {}, [
+    el('td', {}, fmtDate(r.studiedAt)), el('td', {}, r.unit), el('td', {}, r.activity),
+    el('td', { class: 'num' }, r.score), el('td', { class: 'num' }, `${r.correct} · ${r.wrong}`), el('td', { class: 'num' }, pct(r.percent))
+  ])));
+  box.appendChild(el('h3', { style: 'margin:22px 0 8px' }, '활동 목록'));
+  box.appendChild(el('div', { class: 'card flush' }, el('table', {}, [el('thead', {}, head), body])));
+  return box;
+}
+
+/* ---------- 단원 목록 ---------- */
+
+function renderUnits() {
+  const box = el('div');
+  const busy = !!S.busy;
+  box.appendChild(el('div', { class: 'bar' }, [
+    el('h2', {}, '단원'),
+    el('span', { class: 'grow' }),
+    el('button', { class: 'btn primary', disabled: busy, onclick: () => openEditor(newUnit()) }, '+ 새 단원'),
+    el('button', { class: 'btn accent', disabled: busy, onclick: () => togglePanel('ai') }, '✨ AI로 만들기'),
+    el('button', { class: 'btn', disabled: busy, onclick: () => togglePanel('import') }, 'JSON 가져오기')
+  ]));
+  if (S.panel === 'ai') box.appendChild(renderAiPanel());
+  if (S.panel === 'import') box.appendChild(renderImportPanel());
+
+  if (S.units.length === 0) {
+    box.appendChild(el('div', { class: 'card empty' }, '단원이 없어요. 새 단원을 만들거나 AI로 초안을 만들어 보세요.'));
+    return box;
+  }
+  const list = el('div', { class: 'card flush' });
+  S.units.forEach((u, i) => {
+    const counts = `단어 ${(u.vocabulary || []).length} · 문법 ${(u.grammar || []).length} · 문제 ${(u.quizzes || []).length}`;
+    list.appendChild(el('div', { class: 'unit-row' }, [
+      el('span', { class: 'unit-no' }, i + 1),
+      el('div', {}, [el('div', { class: 'unit-title' }, u.title), el('div', { class: 'small muted' }, [levelChip(u.level), counts])]),
+      el('div', { class: 'row end' }, [
+        el('button', { class: 'btn small', title: '위로', 'aria-label': '위로', disabled: busy || i === 0, onclick: () => moveUnit(u, -1) }, '↑'),
+        el('button', { class: 'btn small', title: '아래로', 'aria-label': '아래로', disabled: busy || i === S.units.length - 1, onclick: () => moveUnit(u, 1) }, '↓'),
+        el('button', { class: 'btn small', disabled: busy, onclick: () => openEditor(u) }, '수정'),
+        el('button', { class: 'btn small danger', disabled: busy, onclick: () => deleteUnit(u) }, '삭제')
+      ])
+    ]));
+  });
+  box.appendChild(list);
+  box.appendChild(el('p', { class: 'muted small' }, '이 순서대로 학생 화면에 보여요(난이도별로 묶어서). 학생은 페이지를 다시 열면 바뀐 단원을 받아요.'));
+  return box;
+}
+
+function togglePanel(name) {
+  S.panel = S.panel === name ? null : name;
+  render();
+}
+
+async function runUnitAction(fn, done) {
+  S.busy = 'unit';
+  render();
+  try { const r = await fn(); if (done) done(r); }
+  catch (e) { toast(msg(e)); }
+  S.busy = '';
+  render();
+}
+function moveUnit(u, delta) {
+  runUnitAction(() => call('teacherMoveUnit', u.id, delta), units => { S.units = units; });
+}
+async function deleteUnit(u) {
+  if (!(await ask(`'${u.title}' 단원을 지울까요?\n학생 화면에서도 사라져요.`, '지우기'))) return;
+  runUnitAction(() => call('teacherDeleteUnit', u.id), units => { S.units = units; toast('지웠어요.'); });
+}
+
+function renderImportPanel() {
+  return el('div', { class: 'card' }, [
+    el('h3', {}, 'JSON 가져오기'),
+    el('p', { class: 'muted small' }, '단원 하나 또는 단원 배열을 붙여 넣으세요. 이미 있는 id면 덮어쓰지 않고 새 단원으로 더해요.'),
+    el('textarea', { rows: 8, placeholder: '{ "title": "...", "vocabulary": [...] }', value: S.importText, oninput: e => { S.importText = e.target.value; } }),
+    S.importError ? el('div', { class: 'err' }, S.importError) : null,
+    el('div', { class: 'row end', style: 'margin-top:10px' }, [
+      el('button', { class: 'btn', onclick: () => togglePanel('import') }, '닫기'),
+      el('button', { class: 'btn primary', disabled: !!S.busy, onclick: importUnits }, '가져오기')
+    ])
+  ]);
+}
+async function importUnits() {
+  S.importError = '';
+  S.busy = 'import';
+  render();
+  try {
+    const res = await call('teacherImportUnits', S.importText);
+    S.units = res.units; S.importText = ''; S.panel = null;
+    toast(`단원 ${res.added}개를 가져왔어요.`);
+  } catch (e) {
+    S.importError = '가져오지 못했어요.\n' + msg(e);
+  }
+  S.busy = '';
+  render();
+}
+
+/* ---------- 단원 편집기 ---------- */
+
+const blankVocab = () => ({ word: '', romanization: '', emoji: '', translations: {} });
+const blankGrammar = () => ({ pattern: '', explanation: {}, examples: [{ ko: '', en: '' }] });
+const blankQuiz = () => ({ question: '', options: ['', '', '', ''], correct: 0, hint: {} });
+const newUnit = () => ({ title: '', level: 'basic', vocabulary: [blankVocab()], grammar: [], quizzes: [] });
+
+function openEditor(unit, opts) {
+  const u = clone(unit);
+  ['vocabulary', 'grammar', 'quizzes'].forEach(k => { if (!Array.isArray(u[k])) u[k] = []; });
+  S.editor = { unit: u, fromAi: !!(opts && opts.fromAi), dirty: !!(opts && opts.fromAi), error: '' };
+  S.panel = null;
+  render(true);
+}
+
+// obj[key]에 묶인 입력칸. 칠 때마다 값만 바꾸고 화면은 다시 그리지 않는다
+function field(obj, key, attrs) {
+  const a = Object.assign({}, attrs);
+  const multi = a.multiline; delete a.multiline;
+  a.value = obj[key] == null ? '' : obj[key];
+  a.oninput = (e) => { obj[key] = e.target.value; S.editor.dirty = true; };
+  if (!multi) a.type = 'text';
+  return el(multi ? 'textarea' : 'input', a);
+}
+function langGrid(obj, key, opts) {
+  if (!obj[key] || typeof obj[key] !== 'object') obj[key] = {};
+  const m = obj[key];
+  return el('div', { class: 'langs' }, LANGS.map(l => el('label', { class: 'lang' }, [
+    el('span', { class: 'lang-tag' }, `${l.flag} ${l.code}`),
+    field(m, l.code, { placeholder: l.code === 'en' && opts.enRequired ? 'English (꼭 넣기)' : l.name, multiline: opts.multiline, rows: opts.multiline ? 2 : null })
+  ])));
+}
+function changeList(fn) {
+  return () => { fn(); S.editor.dirty = true; render(); };
+}
+function removeButton(list, i) {
+  return el('button', { class: 'btn small danger', onclick: changeList(() => list.splice(i, 1)) }, '빼기');
+}
+
+function renderEditor() {
+  const ed = S.editor;
+  const u = ed.unit;
+  const box = el('div');
+  box.appendChild(el('div', { class: 'bar' }, [el('h2', {}, u.id ? '단원 수정' : '새 단원')]));
+  if (ed.fromAi) box.appendChild(el('div', { class: 'note' }, 'AI가 만든 초안이에요. 단어 뜻과 문제 정답을 확인하고 저장해야 학생에게 보여요.'));
+
+  box.appendChild(el('div', { class: 'card' }, [
+    el('label', { class: 'f' }, '단원 제목'),
+    field(u, 'title', { placeholder: '예: 9단원 - 공원에서 산책했어요', maxlength: 100 }),
+    el('label', { class: 'f' }, '난이도'),
+    el('select', { onchange: e => { u.level = e.target.value; ed.dirty = true; } },
+      LEVELS.map(l => el('option', { value: l.code, selected: (u.level || 'basic') === l.code }, l.name)))
+  ]));
+
+  // 단어
+  const vocab = el('div', { class: 'section' }, [el('div', { class: 'row' }, [el('h3', {}, `단어 ${u.vocabulary.length}개`), el('span', { class: 'muted small' }, '단어가 4개 이상이면 4지선다·매칭·선잇기도 열려요.')])]);
+  u.vocabulary.forEach((v, i) => {
+    vocab.appendChild(el('div', { class: 'item' }, [
+      el('div', { class: 'item-head vocab' }, [
+        el('span', { class: 'item-no' }, i + 1),
+        field(v, 'word', { placeholder: '한국어 단어', 'aria-label': '한국어 단어' }),
+        field(v, 'romanization', { placeholder: '로마자 (gong-won)', 'aria-label': '로마자' }),
+        field(v, 'emoji', { placeholder: '이모지', 'aria-label': '이모지' }),
+        removeButton(u.vocabulary, i)
+      ]),
+      langGrid(v, 'translations', { enRequired: true })
+    ]));
+  });
+  vocab.appendChild(el('button', { class: 'btn', onclick: changeList(() => u.vocabulary.push(blankVocab())) }, '+ 단어 추가'));
+  box.appendChild(vocab);
+
+  // 문법
+  const gram = el('div', { class: 'section' }, [el('div', { class: 'row' }, [el('h3', {}, `문법 ${u.grammar.length}개`), el('span', { class: 'muted small' }, '예문으로 빈칸 채우기·문장 순서·OX 퀴즈를 만들어요.')])]);
+  u.grammar.forEach((g, i) => {
+    if (!Array.isArray(g.examples)) g.examples = [];
+    const examples = g.examples.map((ex, j) => el('div', { class: 'ex-row' }, [
+      field(ex, 'ko', { placeholder: '한국어 예문', 'aria-label': '한국어 예문' }),
+      field(ex, 'en', { placeholder: 'English', 'aria-label': '영어 번역' }),
+      removeButton(g.examples, j)
+    ]));
+    gram.appendChild(el('div', { class: 'item' }, [
+      el('div', { class: 'item-head' }, [el('span', { class: 'item-no' }, i + 1), field(g, 'pattern', { placeholder: '문법 패턴 (예: ~에서 (장소))', 'aria-label': '문법 패턴' }), removeButton(u.grammar, i)]),
+      el('div', { class: 'sub' }, '설명'),
+      langGrid(g, 'explanation', { multiline: true }),
+      el('div', { class: 'sub' }, '예문'),
+      ...examples,
+      el('button', { class: 'btn small', onclick: changeList(() => g.examples.push({ ko: '', en: '' })) }, '+ 예문 추가')
+    ]));
+  });
+  gram.appendChild(el('button', { class: 'btn', onclick: changeList(() => u.grammar.push(blankGrammar())) }, '+ 문법 추가'));
+  box.appendChild(gram);
+
+  // 학습지 문제
+  const quiz = el('div', { class: 'section' }, [el('div', { class: 'row' }, [el('h3', {}, `학습지 문제 ${u.quizzes.length}개`), el('span', { class: 'muted small' }, '빈칸은 ___ 로 쓰고, 정답 보기를 동그라미로 고르세요.')])]);
+  u.quizzes.forEach((q, i) => {
+    if (!Array.isArray(q.options)) q.options = [];
+    while (q.options.length < 4) q.options.push('');
+    const name = 'correct-' + i;
+    const opts = q.options.map((o, j) => el('label', { class: 'opt-row' }, [
+      el('input', { type: 'radio', name, checked: q.correct === j, 'aria-label': `${j + 1}번 보기가 정답`, onchange: () => { q.correct = j; S.editor.dirty = true; } }),
+      field(q.options, j, { placeholder: `보기 ${j + 1}` })
+    ]));
+    quiz.appendChild(el('div', { class: 'item' }, [
+      el('div', { class: 'item-head' }, [el('span', { class: 'item-no' }, i + 1), field(q, 'question', { placeholder: '문장 (예: 도서관 ___ 책을 읽어요)', 'aria-label': '문제 문장' }), removeButton(u.quizzes, i)]),
+      el('div', { class: 'sub' }, '보기'),
+      ...opts,
+      el('div', { class: 'sub' }, '힌트 (문장 뜻)'),
+      langGrid(q, 'hint', {})
+    ]));
+  });
+  quiz.appendChild(el('button', { class: 'btn', onclick: changeList(() => u.quizzes.push(blankQuiz())) }, '+ 문제 추가'));
+  box.appendChild(quiz);
+
+  box.appendChild(el('div', { class: 'savebar' }, el('div', { class: 'wrap' }, [
+    ed.error ? el('div', { class: 'err' }, ed.error) : null,
+    el('div', { class: 'row end' }, [
+      el('span', { class: 'muted small grow' }, '빈 칸만 있는 항목은 저장할 때 빠져요.'),
+      el('button', { class: 'btn', disabled: !!S.busy, onclick: cancelEditor }, '취소'),
+      el('button', { class: 'btn primary', disabled: !!S.busy, onclick: saveEditor }, S.busy === 'save' ? '저장하는 중…' : '저장')
+    ])
+  ])));
+  return box;
+}
+
+async function cancelEditor() {
+  if (S.editor.dirty && !(await ask('고친 내용을 버리고 나갈까요?', '버리기'))) return;
+  S.editor = null;
+  render(true);
+}
+
+async function saveEditor() {
+  S.busy = 'save'; S.editor.error = '';
+  render();
+  try {
+    const res = await call('teacherSaveUnit', S.editor.unit);
+    S.units = res.units;
+    S.editor = null;
+    toast('저장했어요. 학생이 페이지를 다시 열면 보여요.');
+    S.busy = '';
+    render(true);
+  } catch (e) {
+    S.editor.error = '저장하지 못했어요.\n' + msg(e);
+    S.busy = '';
+    render();
+  }
+}
+
+/* ---------- AI로 단원 만들기 ----------
+   키는 스크립트 속성에 있고, 만들 때만 받아 브라우저에서 바로 AI를 부른다 (context-notes 결정 17).
+   Apps Script 서버에서 부르면 한 번 호출의 시간 제한에 걸릴 수 있다 */
+
+function renderAiPanel() {
+  const a = S.ai;
+  const has = { claude: !!S.settings.claudeKey, gemini: !!S.settings.geminiKey };
+  if (!a.provider || !has[a.provider]) a.provider = has[S.settings.provider] ? S.settings.provider : (has.claude ? 'claude' : 'gemini');
+  const p = el('div', { class: 'card' }, [
+    el('h3', {}, 'AI로 단원 만들기'),
+    el('p', { class: 'muted small' }, '교재 내용을 붙여 넣거나 PDF를 올리면 단어·문법·문제 초안을 8개 언어로 만들어요. 초안은 편집기에서 확인하고 저장해야 학생에게 보여요.')
+  ]);
+  if (!has.claude && !has.gemini) {
+    p.appendChild(el('div', { class: 'note' }, ['먼저 ', el('button', { class: 'link', onclick: () => go('settings') }, '설정'), ' 탭에서 Claude나 Gemini API 키를 넣어 주세요.']));
+    return p;
+  }
+  const off = a.running;
+  p.appendChild(el('label', { class: 'f' }, '교재 내용'));
+  p.appendChild(el('textarea', { rows: 7, disabled: off, value: a.text, placeholder: '교재 본문·단어 목록·문법 설명을 붙여 넣으세요. PDF만 올려도 돼요.', oninput: e => { a.text = e.target.value; } }));
+  p.appendChild(el('div', { class: 'row', style: 'margin-top:10px' }, [
+    el('label', { class: 'btn small file-btn' }, [
+      a.file ? `PDF: ${a.file.name}` : 'PDF 고르기',
+      el('input', { type: 'file', class: 'sr-only', accept: 'application/pdf,.pdf', disabled: off, onchange: e => { a.file = e.target.files[0] || null; a.error = ''; render(); } })
+    ]),
+    a.file && !off ? el('button', { class: 'link small', onclick: () => { a.file = null; render(); } }, 'PDF 빼기') : null,
+    el('span', { class: 'grow' }),
+    el('select', { 'aria-label': '난이도', disabled: off, style: 'width:auto', onchange: e => { a.level = e.target.value; } },
+      LEVELS.map(l => el('option', { value: l.code, selected: a.level === l.code }, `난이도: ${l.name}`))),
+    el('select', { 'aria-label': 'AI', disabled: off, style: 'width:auto', onchange: e => { a.provider = e.target.value; } }, [
+      el('option', { value: 'claude', selected: a.provider === 'claude', disabled: !has.claude }, has.claude ? 'Claude' : 'Claude (키 없음)'),
+      el('option', { value: 'gemini', selected: a.provider === 'gemini', disabled: !has.gemini }, has.gemini ? 'Gemini' : 'Gemini (키 없음)')
+    ])
+  ]));
+  if (a.error) p.appendChild(el('div', { class: 'err' }, a.error));
+  p.appendChild(el('div', { class: 'row end', style: 'margin-top:12px' }, off ? [
+    el('span', { id: 'ai-status', class: 'muted small grow' }, aiStatusText()),
+    el('button', { class: 'btn', onclick: () => a.controller && a.controller.abort() }, '멈추기')
+  ] : [
+    el('button', { class: 'btn', onclick: () => togglePanel('ai') }, '닫기'),
+    el('button', { class: 'btn accent', onclick: runAi }, '초안 만들기')
+  ]));
+  return p;
+}
+
+function aiStatusText() {
+  const a = S.ai;
+  const sec = Math.round((Date.now() - a.started) / 1000);
+  const got = a.chars ? ` · ${a.chars.toLocaleString()}자 받음` : '';
+  return `${a.phase}… ${sec}초${got} (1~3분 걸릴 수 있어요)`;
+}
+
+async function runAi() {
+  const a = S.ai;
+  if (!a.text.trim() && !a.file) { a.error = '교재 내용을 넣거나 PDF를 골라 주세요.'; render(); return; }
+  if (a.file && a.file.size > PDF_MAX) { a.error = 'PDF가 15MB보다 커요. 필요한 쪽만 나눠서 올려 주세요.'; render(); return; }
+  Object.assign(a, { error: '', running: true, controller: new AbortController(), started: Date.now(), chars: 0, phase: '준비하는 중' });
+  render();
+  const timer = setInterval(() => { const s = document.getElementById('ai-status'); if (s) s.textContent = aiStatusText(); }, 1000);
+  try {
+    const cfg = await call('teacherAiConfig', a.provider);
+    const pdf = a.file ? await fileToBase64(a.file) : null;
+    a.phase = 'AI가 읽고 쓰는 중';
+    const prompt = buildPrompt(a.text.trim(), !!pdf);
+    const onText = (n) => { a.chars = n; a.phase = 'AI가 쓰는 중'; };
+    const send = cfg.provider === 'gemini' ? callGemini : callClaude;
+    const draft = await send(cfg, prompt, pdf, a.controller.signal, onText);
+    a.running = false;
+    a.text = ''; a.file = null;
+    // 기다리는 사이 다른 탭으로 갔어도 초안은 단원 탭의 편집기로 연다
+    S.tab = 'units';
+    openEditor(toDraftUnit(draft, a.level), { fromAi: true });
+    toast('초안을 만들었어요. 확인하고 저장하세요.');
+  } catch (e) {
+    a.error = e && e.name === 'AbortError' ? '멈췄어요.' : msg(e);
+  } finally {
+    clearInterval(timer);
+    a.running = false; a.controller = null;
+    render();
+  }
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(',')[1]);
+    r.onerror = () => reject(new Error('PDF를 읽지 못했어요.'));
+    r.readAsDataURL(file);
+  });
+}
+
+function buildPrompt(material, hasPdf) {
+  const langs = LANGS.map(l => `${l.code} (${l.name})`).join(', ');
+  return [
+    'You are helping a Korean language teacher turn textbook material into one study unit for their students.',
+    `The students read meanings, explanations and hints in their own language. Write those in every one of these languages: ${langs}.`,
+    '',
+    'From the material, produce:',
+    '- title: a short Korean title. If the material shows a lesson number, use the form "9단원 - 공원에서 산책했어요".',
+    '- vocabulary: the useful Korean words and expressions in the material, usually 8 to 20. For each: the Korean word, its romanization with hyphens between syllables (like "gong-won"), one fitting emoji, and its meaning in every language.',
+    '- grammar: the 1 to 3 main grammar patterns, written like "~에서 (장소)". For each: a short explanation in every language, and 2 or 3 short Korean example sentences that use the pattern, each with an English translation.',
+    '- quizzes: 5 or 6 fill-in-the-blank questions. Write a Korean sentence with the blank as ___, give 4 options with exactly one correct answer, the index of the correct option (0 to 3), and as the hint the meaning of the whole sentence in every language. Vary which option is correct.',
+    '',
+    'Rules:',
+    '- Write each translation in that language\'s own script only. Never put Korean letters in a non-Korean field.',
+    '- Keep the Korean at the level of the material and stay within what the material covers.',
+    '',
+    hasPdf ? 'The material is the attached PDF.' : 'Material:',
+    hasPdf && material ? 'Notes from the teacher:\n' + material : material
+  ].join('\n');
+}
+
+// Claude와 Gemini가 같이 쓰는 단원 모양. 난이도는 선생님이 고르므로 AI에게 묻지 않는다
+function unitSchema() {
+  const langs = { type: 'object', additionalProperties: false, required: LANGS.map(l => l.code), properties: {} };
+  LANGS.forEach(l => { langs.properties[l.code] = { type: 'string' }; });
+  const obj = (props) => ({ type: 'object', additionalProperties: false, required: Object.keys(props), properties: props });
+  return obj({
+    title: { type: 'string' },
+    vocabulary: { type: 'array', items: obj({ word: { type: 'string' }, romanization: { type: 'string' }, emoji: { type: 'string' }, translations: langs }) },
+    grammar: { type: 'array', items: obj({ pattern: { type: 'string' }, explanation: langs, examples: { type: 'array', items: obj({ ko: { type: 'string' }, en: { type: 'string' } }) } }) },
+    quizzes: { type: 'array', items: obj({ question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, correct: { type: 'integer' }, hint: langs }) }
+  });
+}
+
+async function callClaude(cfg, prompt, pdf, signal, onText) {
+  const content = [];
+  if (pdf) content.push({ type: 'document', source: { type: 'base64', media_type: 'application/pdf', data: pdf } });
+  content.push({ type: 'text', text: prompt });
+  const res = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    signal,
+    headers: {
+      'content-type': 'application/json',
+      'x-api-key': cfg.key,
+      'anthropic-version': '2026-10-21',
+      'anthropic-beta': 'server-side-fallback-2026-07-01',
+      // 키 주인(선생님)이 자기 브라우저에서 부르는 것이라 켠다
+      'anthropic-dangerous-direct-browser-access': 'true'
+    },
+    body: JSON.stringify({
+      model: cfg.model,
+      max_tokens: 32000,
+      stream: true,
+      // 안전 분류기가 거절하면 같은 요청을 다른 모델이 이어서 처리한다
+      fallbacks: 'default',
+      output_config: { effort: 'medium', format: { type: 'json_schema', schema: unitSchema() } },
+      messages: [{ role: 'user', content }]
+    })
+  });
+  if (!res.ok) throw new Error(await httpError('Claude', res));
+  let text = '';
+  let stop = '';
+  // 대체 모델로 넘어가도 같은 흐름에서 앞 글에 이어 쓴다. 글 조각을 모두 이어 붙인다
+  await readSSE(res, (ev) => {
+    if (ev.type === 'content_block_delta' && ev.delta && ev.delta.type === 'text_delta') { text += ev.delta.text; onText(text.length); }
+    else if (ev.type === 'message_delta' && ev.delta && ev.delta.stop_reason) stop = ev.delta.stop_reason;
+    else if (ev.type === 'error') throw new Error('Claude 오류: ' + ((ev.error && ev.error.message) || '알 수 없는 오류'));
+  });
+  if (stop === 'refusal') throw new Error('Claude가 이 내용으로는 단원을 만들지 않았어요. 내용을 바꿔 다시 해 보세요.');
+  if (stop === 'max_tokens') throw new Error('결과가 너무 길어 중간에 끊겼어요. 교재를 나눠서 넣어 보세요.');
+  return parseJsonText(text);
+}
+
+async function callGemini(cfg, prompt, pdf, signal, onText) {
+  const parts = [];
+  if (pdf) parts.push({ inline_data: { mime_type: 'application/pdf', data: pdf } });
+  parts.push({ text: prompt });
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(cfg.model)}:streamGenerateContent?alt=sse`;
+  const res = await fetch(url, {
+    method: 'POST',
+    signal,
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': cfg.key },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts }],
+      generationConfig: { responseFormat: { text: { mimeType: 'APPLICATION_JSON', schema: unitSchema() } } }
+    })
+  });
+  if (!res.ok) throw new Error(await httpError('Gemini', res));
+  let text = '';
+  let finish = '';
+  await readSSE(res, (ev) => {
+    if (ev.error) throw new Error('Gemini 오류: ' + (ev.error.message || '알 수 없는 오류'));
+    if (ev.promptFeedback && ev.promptFeedback.blockReason) finish = 'BLOCKED';
+    const c = ev.candidates && ev.candidates[0];
+    if (!c) return;
+    ((c.content && c.content.parts) || []).forEach(p => { if (p.text && !p.thought) text += p.text; });
+    if (c.finishReason) finish = c.finishReason;
+    onText(text.length);
+  });
+  if (finish === 'MAX_TOKENS') throw new Error('결과가 너무 길어 중간에 끊겼어요. 교재를 나눠서 넣어 보세요.');
+  if (finish && finish !== 'STOP') throw new Error(`Gemini가 이 내용으로는 단원을 만들지 않았어요 (${finish}). 내용을 바꿔 다시 해 보세요.`);
+  return parseJsonText(text);
+}
+
+// 서버가 보내는 이벤트 흐름(SSE)을 한 줄씩 읽어 data: 뒤의 JSON을 넘긴다
+async function readSSE(res, onEvent) {
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let buf = '';
+  const line = (s) => {
+    if (!s.startsWith('data:')) return;
+    const d = s.slice(5).trim();
+    if (d && d !== '[DONE]') onEvent(JSON.parse(d));
+  };
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    buf += decoder.decode(value, { stream: true });
+    let i;
+    while ((i = buf.indexOf('\n')) >= 0) { line(buf.slice(0, i).replace(/\r$/, '')); buf = buf.slice(i + 1); }
+  }
+  buf += decoder.decode();
+  if (buf) line(buf.replace(/\r$/, ''));
+}
+
+async function httpError(name, res) {
+  let m = '';
+  try { const d = await res.json(); m = (d.error && d.error.message) || ''; } catch (e) {}
+  if (res.status === 401 || res.status === 403) return `${name} API 키를 확인해 주세요 (${res.status}). ${m}`;
+  if (res.status === 404) return `${name} 모델 이름을 확인해 주세요. 설정 탭에서 바꿀 수 있어요. ${m}`;
+  if (res.status === 429) return `${name} 사용 한도에 걸렸어요. 잠시 뒤에 다시 해 보세요. ${m}`;
+  return `${name} 오류 ${res.status}. ${m || res.statusText}`;
+}
+
+function parseJsonText(text) {
+  const s = text.indexOf('{');
+  const e = text.lastIndexOf('}');
+  try { return JSON.parse(text.slice(s, e + 1)); }
+  catch (err) { throw new Error('AI 결과를 읽지 못했어요. 한 번 더 해 보세요.'); }
+}
+
+function toDraftUnit(d, level) {
+  const arr = (v) => (Array.isArray(v) ? v : []);
+  return {
+    title: String(d.title || ''),
+    level,
+    vocabulary: arr(d.vocabulary),
+    grammar: arr(d.grammar).map(g => Object.assign({}, g, { examples: arr(g.examples) })),
+    quizzes: arr(d.quizzes).map(q => Object.assign({}, q, { options: arr(q.options), correct: Number.isInteger(q.correct) ? q.correct : 0 }))
+  };
+}
+
+/* ---------- 설정 ---------- */
+
+function renderSettings() {
+  const s = S.settings;
+  const f = S.settingsForm || (S.settingsForm = { provider: s.provider, claudeModel: s.claudeModel, geminiModel: s.geminiModel, claudeKey: '', geminiKey: '' });
+  const keyBlock = (name, keyField, modelField, saved, where, whereUrl) => el('div', { class: 'item' }, [
+    el('h3', {}, name),
+    el('div', { class: 'small muted' }, saved ? `저장된 키: ${saved}` : '저장된 키가 없어요.'),
+    el('label', { class: 'f' }, saved ? '새 키로 바꾸기' : 'API 키'),
+    el('input', { type: 'password', autocomplete: 'off', value: f[keyField], placeholder: '붙여 넣기', oninput: e => { f[keyField] = e.target.value; } }),
+    el('div', { class: 'small muted', style: 'margin-top:4px' }, ['키는 ', el('a', { href: whereUrl, target: '_blank', rel: 'noopener' }, where), '에서 만들어요.']),
+    el('label', { class: 'f' }, '모델'),
+    el('input', { type: 'text', value: f[modelField], oninput: e => { f[modelField] = e.target.value; } }),
+    el('div', { class: 'small muted', style: 'margin-top:4px' }, '비워 두고 저장하면 기본 모델로 돌아가요.'),
+    saved ? el('button', { class: 'btn small danger', style: 'margin-top:10px', disabled: !!S.busy, onclick: () => clearKey(name, keyField) }, '키 지우기') : null
+  ]);
+  return el('div', {}, [
+    el('div', { class: 'bar' }, [el('h2', {}, '설정')]),
+    el('div', { class: 'card' }, [
+      el('h3', {}, 'AI'),
+      el('p', { class: 'muted small', style: 'margin-bottom:12px' }, '키는 이 구글 시트의 스크립트 속성에만 저장돼요. AI로 단원을 만들 때만 이 페이지로 불러와 브라우저에서 바로 AI에 보내요.'),
+      el('label', { class: 'f' }, '먼저 쓸 AI'),
+      el('select', { onchange: e => { f.provider = e.target.value; } }, [
+        el('option', { value: 'claude', selected: f.provider === 'claude' }, 'Claude (Anthropic)'),
+        el('option', { value: 'gemini', selected: f.provider === 'gemini' }, 'Gemini (Google)')
+      ]),
+      el('div', { style: 'margin-top:14px' }, [
+        keyBlock('Claude', 'claudeKey', 'claudeModel', s.claudeKey, 'console.anthropic.com', 'https://console.anthropic.com/settings/keys'),
+        keyBlock('Gemini', 'geminiKey', 'geminiModel', s.geminiKey, 'Google AI Studio', 'https://aistudio.google.com/apikey')
+      ]),
+      el('div', { class: 'row end' }, el('button', { class: 'btn primary', disabled: !!S.busy, onclick: saveSettings }, '저장'))
+    ]),
+    el('div', { class: 'card' }, [
+      el('h3', {}, '학생 페이지'),
+      el('p', {}, el('a', { href: STUDENT_URL, target: '_blank', rel: 'noopener' }, STUDENT_URL)),
+      el('p', { class: 'muted small', style: 'margin-top:6px' }, "단원은 이 구글 시트의 '단원' 탭에, 학생 기록은 '결과' 탭에 있어요.")
+    ])
+  ]);
+}
+
+async function saveSettings() {
+  const f = S.settingsForm;
+  S.busy = 'settings';
+  render();
+  try {
+    S.settings = await call('teacherSaveSettings', { provider: f.provider, claudeModel: f.claudeModel, geminiModel: f.geminiModel, claudeKey: f.claudeKey, geminiKey: f.geminiKey });
+    S.settingsForm = null;
+    toast('저장했어요.');
+  } catch (e) {
+    toast(msg(e));
+  }
+  S.busy = '';
+  render();
+}
+
+async function clearKey(name, keyField) {
+  if (!(await ask(`${name} API 키를 지울까요?`, '지우기'))) return;
+  S.busy = 'settings';
+  render();
+  try {
+    S.settings = await call('teacherSaveSettings', { [keyField]: null });
+    if (S.settingsForm) S.settingsForm[keyField] = '';
+    toast('지웠어요.');
+  } catch (e) {
+    toast(msg(e));
+  }
+  S.busy = '';
+  render();
+}
+
+load();
+</script>
+</body>
+</html>

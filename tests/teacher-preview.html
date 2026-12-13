@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<!-- 선생님 화면을 로컬에서 보는 미리보기. 가짜 Apps Script 위에 진짜 Code.gs를 올리고 Teacher.html을 띄운다 -->
+<html lang="ko">
+<head><meta charset="UTF-8"><title>선생님 화면 미리보기</title></head>
+<body>
+<script src="fake-apps-script.js"></script>
+<script>
+(async function () {
+  const get = async (path) => (await fetch(path, { cache: 'no-store' })).text();
+  const env = makeFakeAppsScript();
+  Object.assign(window, env.services);
+  // 간접 eval로 올리면 Code.gs의 const가 이 페이지 전역과 섞이지 않는다 (Teacher.html에도 같은 이름이 있다)
+  (0, eval)(await get('../apps-script/Code.gs'));
+
+  // 9단원과, 학생 넷의 가짜 기록. 마지막 학생 이름은 화면이 HTML로 그리지 않는지 보려는 것이다
+  teacherImportUnits(await get('fixtures/sample-unit.json'));
+  const names = ['민지', 'Tran Van An', 'Sita', '<img src=x onerror=alert(1)>'];
+  const acts = ['단어카드', '4지선다 퀴즈', 'OX 퀴즈', '빈칸 채우기'];
+  let n = 0;
+  names.forEach((name, i) => {
+    for (let k = 0; k < 6 - i; k++) {
+      doPost({ postData: { contents: JSON.stringify({
+        id: 'p' + n++, student: name, studiedAt: new Date(Date.now() - (k * 2 + i) * 864e5).toISOString(),
+        unitTitle: '9단원 - 공원에서 산책했어요', activityName: acts[k % 4],
+        score: 50 + k * 10, correct: 5 + k, wrong: 5 - k, percent: 40 + k * 12, maxCombo: k
+      }) } });
+    }
+  });
+
+  // google.script.run 흉내. 실제처럼 _로 끝나는 함수는 못 부르고, 값은 JSON으로 풀어 넘기며, Date가 섞이면 실패한다
+  const hasDate = (v) => v instanceof Date || (v && typeof v === 'object' && Object.values(v).some(hasDate));
+  function runner(ok, fail) {
+    return new Proxy({}, {
+      get(_, name) {
+        if (name === 'withSuccessHandler') return (f) => runner(f, fail);
+        if (name === 'withFailureHandler') return (f) => runner(ok, f);
+        return (...args) => setTimeout(() => {
+          try {
+            if (String(name).endsWith('_') || typeof window[name] !== 'function') throw new Error('부를 수 없는 함수: ' + String(name));
+            const out = window[name](...JSON.parse(JSON.stringify(args)));
+            if (hasDate(out)) throw new Error(String(name) + ': Date는 google.script.run으로 넘길 수 없습니다');
+            if (ok) ok(out === undefined ? undefined : JSON.parse(JSON.stringify(out)));
+          } catch (e) {
+            if (fail) fail(e);
+          }
+        }, 200);
+      }
+    });
+  }
+  window.google = { script: { run: runner() } };
+  window.previewEnv = env;
+
+  const html = await get('../apps-script/Teacher.html');
+  document.open();
+  document.write(html);
+  document.close();
+  // 실제 배포에서는 Code.gs의 addMetaTag가 넣어 주는 태그다
+  const vp = document.createElement('meta');
+  vp.name = 'viewport';
+  vp.content = 'width=device-width, initial-scale=1';
+  document.head.appendChild(vp);
+})();
+</script>
+</body>
+</html>
