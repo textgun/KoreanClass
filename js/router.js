@@ -6,7 +6,9 @@ let state = {
   currentStudent: null,      // 학생이 처음 열 때 입력한 이름. 결과와 함께 시트로 간다
   currentUnitId: null,
   currentActivity: null,
-  loadError: null,           // 단원 파일을 못 읽은 이유 (단원 목록 위 배너)
+  units: [],                 // 시트에서 받은 단원. 마지막으로 받은 것이 이 기기에 남아 있다
+  unitsLoading: false,
+  loadError: null,           // 단원을 못 받은 이유 (단원 목록 위 배너)
   stats: defaultStats(),
   game: null
 };

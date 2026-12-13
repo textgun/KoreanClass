@@ -1,11 +1,13 @@
-// 앱 시작. 이 기기의 기록을 읽고, 단원 파일을 확인하고, 못 보낸 결과를 보낸다
+// 앱 시작. 이 기기의 기록과 단원을 읽어 바로 그리고, 시트에서 새 단원을 받고, 못 보낸 결과를 보낸다
 
 (function init() {
   loadLocal();
-  if (typeof UNITS === 'undefined' || !Array.isArray(UNITS)) {
-    state.loadError = '단원 파일(content/units.js)을 읽지 못했어요. 파일에 쉼표·따옴표가 빠진 곳이 있는지 확인하세요.';
-  }
+  const units = loadUnits();
   render();
+  units.then(needsRender => {
+    // 단원 목록을 보고 있을 때만 다시 그린다. 활동 중에 그리면 하던 게임이, 이름 입력 중에 그리면 적던 이름이 사라진다
+    if (needsRender && state.currentStudent && state.view === 'student') render();
+  });
   flushOutbox();
   window.addEventListener('online', flushOutbox);
 })();
