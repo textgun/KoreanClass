@@ -1,30 +1,13 @@
-// apps-script/Code.gs를 가짜 SpreadsheetApp 위에서 돌려 시트에 적히는 내용을 검사하는 테스트
+// apps-script/Code.gs를 가짜 SpreadsheetApp 위에서 돌려 결과 탭에 적히는 내용을 검사하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import vm from 'node:vm';
-import { read } from './helpers.mjs';
+import { loadAppsScript } from './helpers.mjs';
 
 // vm 안에서 만든 배열은 Array 프로토타입이 달라 deepEqual이 실패한다. 비교할 때 [...]로 펼친다
 function makeSheetEnv() {
-  const rows = [];
-  const sheet = {
-    getLastRow: () => rows.length,
-    appendRow: (r) => rows.push(r),
-    setFrozenRows() {},
-    getRange: () => ({
-      createTextFinder: (s) => ({
-        matchEntireCell: () => ({ findNext: () => (rows.some(r => r[0] === s) ? {} : null) })
-      })
-    })
-  };
-  const ctx = vm.createContext({
-    SpreadsheetApp: { getActiveSpreadsheet: () => ({ getSheetByName: () => null, insertSheet: () => sheet }) },
-    LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
-    ContentService: { createTextOutput: (s) => ({ text: s }) }
-  });
-  vm.runInContext(read('apps-script/Code.gs'), ctx);
-  const post = (body) => vm.runInContext('doPost', ctx)({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text;
-  return { rows, post, get: (e) => vm.runInContext(e, ctx) };
+  const app = loadAppsScript();
+  const post = (body) => app.get('doPost')({ postData: { contents: typeof body === 'string' ? body : JSON.stringify(body) } }).text;
+  return { get rows() { return app.rows('결과'); }, post, get: app.get };
 }
 
 const sample = {

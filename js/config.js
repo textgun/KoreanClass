@@ -1,6 +1,7 @@
 // 언어·난이도·활동 목록과 결과를 보낼 구글 시트 주소를 모아 둔 설정
 
-// 구글 시트 Apps Script 웹 앱 주소. README의 '구글 시트 설정'을 마친 뒤 붙여 넣는다.
+// 구글 시트 Apps Script 웹 앱(학생용 배포) 주소. README의 '구글 시트 설정'을 마친 뒤 붙여 넣는다.
+// 결과를 이 주소로 보내고, 단원도 이 주소(?units=1)에서 받는다.
 // 비어 있으면 결과를 보내지 않고 이 기기에 모아 둔다. 주소를 넣으면 다음에 열 때 한꺼번에 보낸다
 const RESULTS_URL = 'https://script.google.com/macros/s/AKfycbwwC7zMQknZHRRVVPDbbmQoU9Grtpn0gIrqjWsdJrgomfrI6FohaCBDDmWa9fQEgyT2/exec';
 

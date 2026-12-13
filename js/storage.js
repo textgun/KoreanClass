@@ -1,9 +1,10 @@
-// 학생 이름·언어·학습 기록을 이 기기에 저장하고, 활동 결과를 구글 시트로 보낸다
+// 학생 이름·언어·학습 기록을 이 기기에 저장하고, 시트에서 단원을 받고, 활동 결과를 구글 시트로 보낸다
 
 const NAME_KEY = 'kc_student_name';
 const LANG_KEY = 'kc_language';
 const STATS_KEY = 'kc_stats_v1';
 const OUTBOX_KEY = 'kc_outbox_v1';
+const UNITS_KEY = 'kc_units_v1';
 // 시트 주소를 오래 비워 두어도 localStorage가 가득 차지 않게 최근 것만 남긴다
 const OUTBOX_MAX = 300;
 const NAME_MAX = 30;
@@ -28,10 +29,37 @@ function loadLocal() {
   state.currentStudent = localStorage.getItem(NAME_KEY) || null;
   state.language = localStorage.getItem(LANG_KEY) || 'en';
   state.stats = { ...defaultStats(), ...readJSON(STATS_KEY, {}) };
+  const units = readJSON(UNITS_KEY, []);
+  state.units = Array.isArray(units) ? units : [];
 }
 function saveName(name) { localStorage.setItem(NAME_KEY, name); state.currentStudent = name; }
 function saveLanguage(code) { localStorage.setItem(LANG_KEY, code); state.language = code; }
 function saveStats() { writeJSON(STATS_KEY, state.stats); }
+
+/* ---------- 단원 받기 ---------- */
+
+// 시트에서 단원을 받아 이 기기에 남긴다. 못 받으면 마지막으로 받은 단원을 그대로 쓴다.
+// 화면을 다시 그려야 하면 true. 단원이 바뀌었거나, '불러오는 중'·오류를 보여 주고 있을 때다
+async function loadUnits() {
+  if (!RESULTS_URL) return false;
+  state.unitsLoading = true;
+  try {
+    const res = await fetch(RESULTS_URL + '?units=1', { cache: 'no-store' });
+    const data = await res.json();
+    if (!data || !Array.isArray(data.units)) throw new Error('단원 목록이 아닙니다');
+    const changed = JSON.stringify(data.units) !== JSON.stringify(state.units);
+    state.units = data.units;
+    state.loadError = null;
+    writeJSON(UNITS_KEY, data.units);
+    return changed || data.units.length === 0;
+  } catch (e) {
+    console.warn('단원을 받지 못했습니다. 이 기기에 남은 단원을 씁니다:', e);
+    if (state.units.length === 0) state.loadError = '인터넷 연결을 확인하고 페이지를 다시 열어 주세요.';
+    return state.units.length === 0;
+  } finally {
+    state.unitsLoading = false;
+  }
+}
 
 /* ---------- 결과 전송 ---------- */
 

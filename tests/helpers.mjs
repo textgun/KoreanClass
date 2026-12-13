@@ -29,10 +29,28 @@ export function loadApp({ resultsUrl = '', fetch, localStorage = fakeLocalStorag
     fetch: fetch || (async () => { throw new Error('fetch가 불렸습니다'); }),
     setTimeout, clearTimeout, setInterval, clearInterval
   });
-  for (const src of [read('content/units.js'), config, read('js/utils.js'), read('js/storage.js'), read('js/router.js'), read('js/views.js')]) {
+  for (const src of [config, read('js/utils.js'), read('js/storage.js'), read('js/router.js'), read('js/views.js')]) {
     vm.runInContext(src, ctx);
   }
   // 최상위 const·let은 전역 객체에 붙지 않는다. 같은 컨텍스트에서 이름으로 꺼낸다
   const get = (expr) => vm.runInContext(expr, ctx);
   return { ctx, get, localStorage };
+}
+
+// 테스트 기준 단원(9단원). 시트로 옮기기 전 content/units.js에 있던 것이다
+export const sampleUnit = () => JSON.parse(read('tests/fixtures/sample-unit.json'));
+
+// apps-script/Code.gs를 가짜 Apps Script(tests/fake-apps-script.js) 위에 올린다.
+// opts.owner / opts.visitor로 스크립트 주인과 방문자 이메일을 정한다. 익명 방문자는 ''
+export function loadAppsScript(opts = {}) {
+  const ctx = vm.createContext({});
+  vm.runInContext(read('tests/fake-apps-script.js'), ctx);
+  const env = vm.runInContext('makeFakeAppsScript', ctx)(opts);
+  Object.assign(ctx, env.services);
+  vm.runInContext(read('apps-script/Code.gs'), ctx);
+  const get = (expr) => vm.runInContext(expr, ctx);
+  // vm 안에서 만든 값은 프로토타입이 달라 deepEqual이 실패한다. JSON으로 한 번 풀어 바깥 값으로 바꾼다
+  const plain = (v) => JSON.parse(JSON.stringify(v));
+  const rows = (name) => (env.sheets.get(name) ? env.sheets.get(name)._rows : []);
+  return { env, get, plain, rows };
 }

@@ -1,12 +1,12 @@
 // 이 기기 저장과 결과 전송(보낼 상자·재전송)을 검사하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadApp, fakeLocalStorage } from './helpers.mjs';
+import { loadApp, fakeLocalStorage, sampleUnit } from './helpers.mjs';
 
 const URL_ = 'https://script.example.test/exec';
 
 function finishedGame(get) {
-  const unit = get('UNITS')[0];
+  const unit = sampleUnit();
   return { activity: 'quiz', unit, score: 120, correct: 8, wrong: 2, finalPercent: 80, maxCombo: 5 };
 }
 const outbox = (ls) => JSON.parse(ls.getItem('kc_outbox_v1') || '[]');
@@ -100,4 +100,65 @@ test('저장된 기록이 깨져 있으면 처음 상태로 시작한다', () =>
   assert.equal(state.language, 'vi');
   assert.equal(state.stats.xp, 0);
   assert.deepEqual({ ...state.stats.bestScores }, {});
+});
+
+/* ---------- 단원 받기 ---------- */
+
+const unitsReply = (units) => async (url) => ({ url, json: async () => ({ units }) });
+
+test('시트에서 받은 단원을 쓰고 이 기기에 남긴다', async () => {
+  const urls = [];
+  const { get, localStorage } = loadApp({ resultsUrl: URL_, fetch: async (url) => { urls.push(url); return { json: async () => ({ units: [sampleUnit()] }) }; } });
+  get('loadLocal')();
+  assert.equal(await get('loadUnits')(), true);
+  assert.deepEqual(urls, [URL_ + '?units=1']);
+  assert.equal(get('state').units[0].id, 'u09-park');
+  assert.equal(JSON.parse(localStorage.getItem('kc_units_v1'))[0].id, 'u09-park');
+  assert.equal(get('state').unitsLoading, false);
+});
+
+test('같은 단원이 다시 오면 화면을 다시 그리지 않는다', async () => {
+  const ls = fakeLocalStorage({ kc_units_v1: JSON.stringify([sampleUnit()]) });
+  const { get } = loadApp({ resultsUrl: URL_, localStorage: ls, fetch: unitsReply([sampleUnit()]) });
+  get('loadLocal')();
+  assert.equal(await get('loadUnits')(), false);
+});
+
+test('못 받으면 남겨 둔 단원으로 공부하고 오류를 띄우지 않는다', async () => {
+  const ls = fakeLocalStorage({ kc_units_v1: JSON.stringify([sampleUnit()]) });
+  const { get } = loadApp({ resultsUrl: URL_, localStorage: ls, fetch: async () => { throw new TypeError('Failed to fetch'); } });
+  get('loadLocal')();
+  assert.equal(get('state').units.length, 1, '열자마자 남겨 둔 단원이 보인다');
+  assert.equal(await get('loadUnits')(), false);
+  assert.equal(get('state').units.length, 1);
+  assert.equal(get('state').loadError, null);
+});
+
+test('남겨 둔 단원도 없이 못 받으면 오류를 띄운다', async () => {
+  const { get } = loadApp({ resultsUrl: URL_, fetch: async () => { throw new TypeError('Failed to fetch'); } });
+  get('loadLocal')();
+  assert.equal(await get('loadUnits')(), true);
+  assert.match(get('state').loadError, /인터넷 연결/);
+});
+
+test('응답에 단원 목록이 없으면 가진 단원을 버리지 않는다', async () => {
+  const ls = fakeLocalStorage({ kc_units_v1: JSON.stringify([sampleUnit()]) });
+  const { get } = loadApp({ resultsUrl: URL_, localStorage: ls, fetch: async () => ({ json: async () => ({ error: 'x' }) }) });
+  get('loadLocal')();
+  await get('loadUnits')();
+  assert.equal(get('state').units.length, 1);
+});
+
+test('선생님이 단원을 다 지우면 이 기기의 단원도 비운다', async () => {
+  const ls = fakeLocalStorage({ kc_units_v1: JSON.stringify([sampleUnit()]) });
+  const { get, localStorage } = loadApp({ resultsUrl: URL_, localStorage: ls, fetch: unitsReply([]) });
+  get('loadLocal')();
+  assert.equal(await get('loadUnits')(), true);
+  assert.equal(get('state').units.length, 0);
+  assert.equal(localStorage.getItem('kc_units_v1'), '[]');
+});
+
+test('시트 주소가 비어 있으면 단원을 받으러 가지 않는다', async () => {
+  const { get } = loadApp();
+  assert.equal(await get('loadUnits')(), false);
 });

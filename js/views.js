@@ -1,7 +1,7 @@
 // 학생 화면: 단원 목록·단원·활동 9종·결과. KoreanLearning의 views-student.js에서 옮겼다
 
-// 단원은 content/units.js의 UNITS에서 읽는다. 파일에 문법 오류가 있으면 UNITS가 없다
-function allUnits() { return (typeof UNITS !== 'undefined' && Array.isArray(UNITS)) ? UNITS : []; }
+// 단원은 시트에서 받아 state.units에 둔다 (storage.js의 loadUnits)
+function allUnits() { return state.units || []; }
 
 // 단원 화면에 보이는 활동 목록(보이는 순서). 단원 화면과 진도 계산이 모두 이 목록을 써야 숫자가 맞는다
 function getUnitActivities(unit) {
@@ -62,7 +62,8 @@ function renderStudent() {
   const panel = el('div', { class: 'panel' });
   const visibleUnits = allUnits();
   if (visibleUnits.length === 0) {
-    panel.appendChild(el('p', { class: 'text-muted', style: 'text-align:center; padding:20px' }, '아직 단원이 없습니다. 선생님이 단원을 올리면 여기에 보여요.'));
+    panel.appendChild(el('p', { class: 'text-muted', style: 'text-align:center; padding:20px' },
+      state.unitsLoading ? '단원을 불러오는 중이에요…' : '아직 단원이 없습니다. 선생님이 단원을 올리면 여기에 보여요.'));
   } else {
     // 난이도별로 묶어 보여준다. 번호는 난이도 안에서 다시 1부터 센다
     groupUnitsByLevel(visibleUnits).forEach((g, gi) => {

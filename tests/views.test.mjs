@@ -1,10 +1,10 @@
-// 활동 목록·진도 계산·문제 만들기를 실제 단원으로 검사하는 테스트
+// 활동 목록·진도 계산·문제 만들기를 9단원으로 검사하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadApp } from './helpers.mjs';
+import { loadApp, sampleUnit } from './helpers.mjs';
 
 const { get } = loadApp();
-const unit = get('UNITS')[0];
+const unit = sampleUnit();
 const fn = (name) => get(name);
 
 test('어휘·문법·학습지 문제가 다 있으면 활동 9개가 보인다', () => {
