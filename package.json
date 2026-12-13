@@ -1,0 +1,8 @@
+{
+  "name": "korean-class",
+  "private": true,
+  "description": "교사 1명용 한국어 수업 페이지. 빌드 없이 정적 파일로 배포한다. 테스트는 외부 패키지 없이 node만 쓴다",
+  "scripts": {
+    "test": "node --test \"tests/*.test.mjs\""
+  }
+}

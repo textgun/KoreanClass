@@ -1,0 +1,55 @@
+// 활동 목록·진도 계산·문제 만들기를 실제 단원으로 검사하는 테스트
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { loadApp } from './helpers.mjs';
+
+const { get } = loadApp();
+const unit = get('UNITS')[0];
+const fn = (name) => get(name);
+
+test('어휘·문법·학습지 문제가 다 있으면 활동 9개가 보인다', () => {
+  assert.deepEqual([...fn('getUnitActivities')(unit)],
+    ['flashcard', 'quiz', 'matching', 'linematch', 'dictation', 'fillblank', 'sentorder', 'oxquiz', 'pdfquiz']);
+});
+
+test('단어가 4개 미만이면 보기 4개가 필요한 활동은 빠진다', () => {
+  const small = { id: 'x', vocabulary: unit.vocabulary.slice(0, 3), grammar: [], quizzes: [] };
+  assert.deepEqual([...fn('getUnitActivities')(small)], ['flashcard', 'dictation']);
+});
+
+test('진도는 최고 점수가 있는 활동 수로 센다', () => {
+  const p = fn('calcUnitProgress')({ [`${unit.id}_flashcard`]: 50, [`${unit.id}_quiz`]: 0 }, unit);
+  assert.deepEqual({ ...p }, { done: 1, total: 9, pct: 11 });
+});
+
+test('4지선다 보기에 정답이 들어 있고 보기가 겹치지 않는다', () => {
+  const qs = fn('generateQuizQuestions')(unit.vocabulary);
+  assert.ok(qs.length > 0);
+  for (const q of qs) {
+    assert.equal(q.options.length, 4);
+    assert.ok(q.options.some(o => o.word === q.target.word));
+    assert.equal(new Set(q.options.map(o => o.word)).size, 4);
+  }
+});
+
+test('빈칸 채우기 보기에 정답이 있다', () => {
+  const qs = fn('generateFillBlankQuestions')(unit);
+  assert.ok(qs.length > 0);
+  for (const q of qs) {
+    assert.ok(q.display.includes('___'));
+    assert.ok(q.options.includes(q.answer));
+  }
+});
+
+test('문장 순서 문제의 단어를 이으면 원래 문장이 된다', () => {
+  const qs = fn('generateSentenceOrderQuestions')(unit);
+  assert.ok(qs.length > 0);
+  for (const q of qs) assert.equal(q.words.join(' '), q.original);
+});
+
+test('OX 문제의 X 문장은 원래 예문과 다르다', () => {
+  const examples = new Set(unit.grammar.flatMap(g => g.examples.map(e => e.ko)));
+  const qs = fn('generateOXQuestions')(unit);
+  assert.ok(qs.length > 0);
+  for (const q of qs) assert.equal(examples.has(q.sentence), q.correct);
+});
