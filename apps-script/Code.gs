@@ -1,4 +1,4 @@
-// 학생 페이지가 보낸 활동 결과를 구글 시트 '결과' 탭에 한 줄씩 적는 웹 앱 (Apps Script)
+// 학생 결과를 시트에 적고, 학생 페이지에 단원을 내주고, 선생님 페이지를 여는 웹 앱 (Apps Script)
 
 // 권한을 이 스크립트가 붙은 스프레드시트 하나로 좁힌다. 없으면 드라이브의 모든 스프레드시트 권한을 요청한다
 /** @OnlyCurrentDoc */
@@ -6,8 +6,28 @@
 const SHEET_NAME = '결과';
 const HEADERS = ['id', '학습 시각', '받은 시각', '학생', '단원', '활동', '점수', '정답', '오답', '정답률(%)', '최고 콤보', '언어'];
 
-// 배포 주소를 브라우저로 열어 보면 이 글이 나온다. 배포가 됐는지 확인하는 용도다
-function doGet() {
+// 단원은 '단원' 탭에 한 줄에 하나. 줄 순서가 학생 화면의 순서다. 학생 페이지는 내용(JSON)만 읽는다
+const UNIT_SHEET = '단원';
+const UNIT_HEADERS = ['id', '제목', '난이도', '내용(JSON)'];
+// 시트 한 칸은 5만 자까지 들어간다
+const UNIT_JSON_MAX = 45000;
+// js/config.js의 LANGS·LEVELS와 같아야 한다
+const LANG_CODES = ['en', 'zh', 'ja', 'th', 'es', 'vi', 'ne', 'hi'];
+const LEVEL_CODES = ['basic', 'intermediate', 'advanced', 'master'];
+const HANGUL = /[가-힣]/;
+// 선생님 화면에 보내는 최근 기록 수. 이보다 오래된 기록은 시트에서 직접 본다
+const RESULT_ROWS_MAX = 3000;
+const AI_DEFAULTS = { provider: 'claude', claudeModel: 'claude-opus-5-5', geminiModel: 'gemini-4-hydrogen' };
+
+// ?units=1 이면 학생 페이지에 단원을 준다. 선생님 계정으로 열면 선생님 페이지, 그 밖에는 작동 확인 글
+function doGet(e) {
+  const p = (e && e.parameter) || {};
+  if (p.units) return json_({ units: readUnits_() });
+  if (isOwner_()) {
+    return HtmlService.createHtmlOutputFromFile('Teacher')
+      .setTitle('한국어 수업 · 선생님')
+      .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+  }
   return reply('KoreanClass 결과 수신기가 작동 중입니다.');
 }
 
@@ -80,4 +100,321 @@ function getSheet() {
 
 function reply(msg) {
   return ContentService.createTextOutput(msg);
+}
+
+/* ---------- 선생님 페이지가 부르는 함수 (google.script.run) ----------
+   학생용 배포와 선생님용 배포가 같은 코드라, 함수마다 선생님 계정인지 다시 확인한다.
+   이름이 _로 끝나는 함수는 Apps Script가 브라우저에서 부를 수 없게 막는다. 내부 함수는 모두 _로 끝낸다 */
+
+function teacherLoad() {
+  requireOwner_();
+  const results = readResults_();
+  return { units: readUnits_(), results: results, students: summarizeResults_(results, new Date()), settings: settingsView_() };
+}
+
+// id가 없으면 새 단원, 있으면 그 단원을 바꾼다
+function teacherSaveUnit(input) {
+  requireOwner_();
+  const unit = validateUnit_(input);
+  return withLock_(function () {
+    const units = readUnits_();
+    const i = unit.id ? units.findIndex(function (u) { return u.id === unit.id; }) : -1;
+    if (i >= 0) {
+      units[i] = unit;
+    } else {
+      if (!unit.id) unit.id = newUnitId_(units);
+      units.push(unit);
+    }
+    writeUnits_(units);
+    return { unit: unit, units: units };
+  });
+}
+
+function teacherDeleteUnit(id) {
+  requireOwner_();
+  return withLock_(function () {
+    const units = readUnits_().filter(function (u) { return u.id !== id; });
+    writeUnits_(units);
+    return units;
+  });
+}
+
+// delta가 음수면 한 칸 위로, 양수면 한 칸 아래로
+function teacherMoveUnit(id, delta) {
+  requireOwner_();
+  return withLock_(function () {
+    const units = readUnits_();
+    const i = units.findIndex(function (u) { return u.id === id; });
+    const j = i + (delta < 0 ? -1 : 1);
+    if (i >= 0 && j >= 0 && j < units.length) {
+      const t = units[i]; units[i] = units[j]; units[j] = t;
+      writeUnits_(units);
+    }
+    return units;
+  });
+}
+
+// 단원 하나 또는 배열. 전부 검사를 통과해야 넣는다.
+// 이미 있는 id면 덮어쓰지 않고 새 id로 더한다. 실수로 같은 걸 두 번 넣어도 기존 단원이 사라지지 않는다
+function teacherImportUnits(jsonText) {
+  requireOwner_();
+  let data;
+  try { data = JSON.parse(jsonText); } catch (err) { throw new Error('JSON 형식이 아니에요. 괄호와 따옴표를 확인하세요.'); }
+  const list = Array.isArray(data) ? data : [data];
+  if (list.length === 0) throw new Error('가져올 단원이 없어요.');
+  const checked = list.map(function (u, i) {
+    try { return validateUnit_(u); } catch (err) { throw new Error((i + 1) + '번째 단원\n' + err.message); }
+  });
+  return withLock_(function () {
+    const units = readUnits_();
+    checked.forEach(function (u) {
+      if (!u.id || units.some(function (x) { return x.id === u.id; })) u.id = newUnitId_(units);
+      units.push(u);
+    });
+    writeUnits_(units);
+    return { added: checked.length, units: units };
+  });
+}
+
+// 키는 빈 값이면 그대로 두고, null이면 지운다. 화면에는 가린 키만 돌려준다
+function teacherSaveSettings(s) {
+  requireOwner_();
+  s = s || {};
+  const p = PropertiesService.getScriptProperties();
+  if (s.provider === 'claude' || s.provider === 'gemini') p.setProperty('AI_PROVIDER', s.provider);
+  [['claudeModel', 'CLAUDE_MODEL'], ['geminiModel', 'GEMINI_MODEL']].forEach(function (f) {
+    if (typeof s[f[0]] !== 'string') return;
+    const m = s[f[0]].trim();
+    if (!m) { p.deleteProperty(f[1]); return; }
+    if (!/^[A-Za-z0-9._-]{1,60}$/.test(m)) throw new Error('모델 이름에는 영문·숫자·. - _ 만 쓸 수 있어요: ' + m);
+    p.setProperty(f[1], m);
+  });
+  [['claudeKey', 'CLAUDE_KEY'], ['geminiKey', 'GEMINI_KEY']].forEach(function (f) {
+    if (s[f[0]] === null) { p.deleteProperty(f[1]); return; }
+    if (typeof s[f[0]] !== 'string' || !s[f[0]].trim()) return;
+    const k = s[f[0]].trim();
+    if (/\s/.test(k) || k.length > 300) throw new Error('API 키 모양이 아니에요. 공백 없이 한 줄로 붙여 넣으세요.');
+    p.setProperty(f[1], k);
+  });
+  return settingsView_();
+}
+
+// AI로 단원을 만들 때만 키를 선생님 페이지로 내려보낸다. 호출은 브라우저가 한다 (context-notes 결정 17)
+function teacherAiConfig(provider) {
+  requireOwner_();
+  const prov = provider === 'gemini' ? 'gemini' : 'claude';
+  const key = PropertiesService.getScriptProperties().getProperty(prov === 'claude' ? 'CLAUDE_KEY' : 'GEMINI_KEY');
+  if (!key) throw new Error((prov === 'claude' ? 'Claude' : 'Gemini') + ' API 키가 없어요. 설정 탭에서 먼저 넣어 주세요.');
+  return { provider: prov, model: settingsView_()[prov + 'Model'], key: key };
+}
+
+/* ---------- 내부 함수 ---------- */
+
+// 방문자가 스크립트 주인일 때만 참. 익명 방문자는 이메일이 빈 문자열이다
+function isOwner_() {
+  const owner = Session.getEffectiveUser().getEmail();
+  return !!owner && Session.getActiveUser().getEmail() === owner;
+}
+
+function requireOwner_() {
+  if (!isOwner_()) throw new Error('선생님 계정으로만 쓸 수 있어요.');
+}
+
+function withLock_(fn) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try { return fn(); } finally { lock.releaseLock(); }
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
+}
+
+function readUnits_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(UNIT_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const rows = sheet.getRange(2, 1, sheet.getLastRow() - 1, UNIT_HEADERS.length).getValues();
+  const units = [];
+  rows.forEach(function (r) {
+    // 시트를 손으로 고치다 깨진 줄은 건너뛴다. 한 줄 때문에 학생 화면 전체가 비지 않게 한다
+    try { if (r[3]) units.push(JSON.parse(r[3])); } catch (err) {}
+  });
+  return units;
+}
+
+// 매번 표 전체를 다시 쓴다. 추가·수정·삭제·순서 바꾸기를 한 가지 방법으로 처리한다
+function writeUnits_(units) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(UNIT_SHEET) || ss.insertSheet(UNIT_SHEET);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(UNIT_HEADERS);
+    sheet.setFrozenRows(1);
+  }
+  const last = sheet.getLastRow();
+  if (last > 1) sheet.getRange(2, 1, last - 1, UNIT_HEADERS.length).clearContent();
+  if (units.length > 0) {
+    sheet.getRange(2, 1, units.length, UNIT_HEADERS.length).setValues(units.map(function (u) {
+      return [u.id, text(u.title, 100), u.level, JSON.stringify(u)];
+    }));
+  }
+}
+
+function newUnitId_(units) {
+  let id;
+  do {
+    id = 'u-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5);
+  } while (units.some(function (u) { return u.id === id; }));
+  return id;
+}
+
+// 학생 화면이 깨지지 않게 저장 전에 검사한다. 통과하면 쓰는 칸만 남긴 단원을, 아니면 이유를 모아 던진다
+function validateUnit_(u) {
+  if (!u || typeof u !== 'object' || Array.isArray(u)) throw new Error('단원 형식이 아니에요.');
+  const errors = [];
+  const str = function (v, max) { return String(v == null ? '' : v).trim().slice(0, max); };
+  const list = function (v) { return Array.isArray(v) ? v : []; };
+  const langs = function (obj, max) {
+    const out = {};
+    if (obj && typeof obj === 'object') LANG_CODES.forEach(function (c) { const s = str(obj[c], max); if (s) out[c] = s; });
+    return out;
+  };
+  const out = {};
+
+  const id = u.id == null ? '' : String(u.id).trim();
+  if (id) {
+    if (/^[A-Za-z0-9_-]{1,40}$/.test(id)) out.id = id;
+    else errors.push('id는 영문·숫자·-·_ 로 40자까지예요: ' + id);
+  }
+  if (u.level && LEVEL_CODES.indexOf(u.level) < 0) errors.push('모르는 난이도예요: ' + u.level);
+  out.level = LEVEL_CODES.indexOf(u.level) >= 0 ? u.level : 'basic';
+  out.title = str(u.title, 100);
+  if (!out.title) errors.push('단원 제목이 비었어요.');
+
+  // 칸을 전부 비워 둔 항목은 편집기에서 '추가'만 누른 것이라 조용히 뺀다
+  out.vocabulary = list(u.vocabulary).map(function (v) {
+    v = v || {};
+    return { word: str(v.word, 50), romanization: str(v.romanization, 80), emoji: str(v.emoji, 16), translations: langs(v.translations, 200) };
+  }).filter(function (v) { return v.word || v.romanization || Object.keys(v.translations).length; });
+  out.vocabulary.forEach(function (v, i) {
+    const label = '단어 ' + (i + 1) + (v.word ? '(' + v.word + ')' : '');
+    if (!v.word) errors.push(label + ': 한국어 단어가 비었어요.');
+    if (!v.translations.en) errors.push(label + ': 영어 뜻이 비었어요.');
+    Object.keys(v.translations).forEach(function (c) {
+      if (HANGUL.test(v.translations[c])) errors.push(label + ': ' + c + ' 뜻에 한글이 섞였어요.');
+    });
+  });
+
+  out.grammar = list(u.grammar).map(function (g) {
+    g = g || {};
+    return {
+      pattern: str(g.pattern, 80),
+      explanation: langs(g.explanation, 600),
+      examples: list(g.examples).map(function (ex) { return { ko: str(ex && ex.ko, 200), en: str(ex && ex.en, 200) }; })
+        .filter(function (ex) { return ex.ko || ex.en; })
+    };
+  }).filter(function (g) { return g.pattern || g.examples.length || Object.keys(g.explanation).length; });
+  out.grammar.forEach(function (g, i) {
+    const label = '문법 ' + (i + 1) + (g.pattern ? '(' + g.pattern + ')' : '');
+    if (!g.pattern) errors.push(label + ': 문법 패턴이 비었어요.');
+    // 빈칸 채우기·문장 순서·OX 퀴즈는 예문으로 문제를 만든다
+    if (g.examples.length === 0) errors.push(label + ': 예문이 하나 이상 있어야 해요.');
+    g.examples.forEach(function (ex, j) {
+      if (!ex.ko) errors.push(label + ' 예문 ' + (j + 1) + ': 한국어 문장이 비었어요.');
+      if (!ex.en) errors.push(label + ' 예문 ' + (j + 1) + ': 영어 번역이 비었어요.');
+    });
+  });
+
+  out.quizzes = list(u.quizzes).map(function (q) {
+    q = q || {};
+    // 빈 보기는 빼고, 정답 번호를 남은 보기에 맞춰 옮긴다
+    const raw = list(q.options).map(function (o) { return str(o, 100); });
+    const correct = Number(q.correct);
+    const options = [];
+    let newCorrect = -1;
+    raw.forEach(function (o, i) {
+      if (!o) return;
+      if (i === correct) newCorrect = options.length;
+      options.push(o);
+    });
+    return { question: str(q.question, 300), options: options, correct: newCorrect, hint: langs(q.hint, 300) };
+  }).filter(function (q) { return q.question || q.options.length || Object.keys(q.hint).length; });
+  out.quizzes.forEach(function (q, i) {
+    const label = '문제 ' + (i + 1);
+    if (!q.question) errors.push(label + ': 문제 문장이 비었어요.');
+    if (q.options.length < 2) errors.push(label + ': 보기가 2개 이상 있어야 해요.');
+    else if (q.correct < 0) errors.push(label + ': 정답 보기를 골라 주세요.');
+  });
+
+  if (!out.vocabulary.length && !out.grammar.length && !out.quizzes.length) {
+    errors.push('단어·문법·문제 중 하나는 있어야 해요.');
+  }
+  if (errors.length === 0 && JSON.stringify(out).length > UNIT_JSON_MAX) {
+    errors.push('단원이 너무 커요. 두 단원으로 나눠 주세요.');
+  }
+  if (errors.length > 0) {
+    const shown = errors.slice(0, 10);
+    if (errors.length > 10) shown.push('…그 밖에 ' + (errors.length - 10) + '개');
+    throw new Error(shown.join('\n'));
+  }
+  return out;
+}
+
+// google.script.run은 Date를 넘기지 못한다. 시각은 ISO 문자열로 바꿔 보낸다
+function readResults_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(SHEET_NAME);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  const last = sheet.getLastRow();
+  const start = Math.max(2, last - RESULT_ROWS_MAX + 1);
+  return sheet.getRange(start, 1, last - start + 1, HEADERS.length).getValues().map(function (r) {
+    return {
+      studiedAt: iso_(r[1]) || iso_(r[2]),
+      receivedAt: iso_(r[2]),
+      student: String(r[3]),
+      unit: String(r[4]),
+      activity: String(r[5]),
+      score: Number(r[6]) || 0,
+      correct: Number(r[7]) || 0,
+      wrong: Number(r[8]) || 0,
+      percent: Number(r[9]) || 0,
+      maxCombo: Number(r[10]) || 0,
+      language: String(r[11])
+    };
+  });
+}
+
+function iso_(v) {
+  return v && typeof v.getTime === 'function' && !isNaN(v.getTime()) ? v.toISOString() : '';
+}
+
+// 학생별 활동 수·최근 7일·평균 정답률·마지막 학습. 최근에 공부한 학생이 위로 온다.
+// 학생 이름은 누구나 보낼 수 있어 '__proto__' 같은 이름도 올 수 있다. 그래서 객체 대신 Map에 모은다
+function summarizeResults_(results, now) {
+  const weekAgo = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+  const map = new Map();
+  results.forEach(function (r) {
+    if (!map.has(r.student)) map.set(r.student, { name: r.student, count: 0, recent7: 0, percentSum: 0, lastAt: '' });
+    const s = map.get(r.student);
+    s.count++;
+    s.percentSum += r.percent;
+    if (Date.parse(r.studiedAt) >= weekAgo) s.recent7++;
+    if (r.studiedAt > s.lastAt) s.lastAt = r.studiedAt;
+  });
+  return Array.from(map.values()).map(function (s) {
+    return { name: s.name, count: s.count, recent7: s.recent7, avgPercent: Math.round(s.percentSum / s.count), lastAt: s.lastAt };
+  }).sort(function (a, b) { return a.lastAt < b.lastAt ? 1 : a.lastAt > b.lastAt ? -1 : 0; });
+}
+
+function settingsView_() {
+  const p = PropertiesService.getScriptProperties();
+  return {
+    provider: p.getProperty('AI_PROVIDER') || AI_DEFAULTS.provider,
+    claudeModel: p.getProperty('CLAUDE_MODEL') || AI_DEFAULTS.claudeModel,
+    geminiModel: p.getProperty('GEMINI_MODEL') || AI_DEFAULTS.geminiModel,
+    claudeKey: mask_(p.getProperty('CLAUDE_KEY')),
+    geminiKey: mask_(p.getProperty('GEMINI_KEY'))
+  };
+}
+
+function mask_(k) {
+  return k ? k.slice(0, 6) + '…' + k.slice(-4) : '';
 }
