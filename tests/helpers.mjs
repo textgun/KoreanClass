@@ -16,14 +16,13 @@ export function fakeLocalStorage(initial = {}) {
 }
 
 // index.html과 같은 순서로 올린다. app.js는 화면을 그리므로 뺀다.
-// resultsUrl을 주면 config.js의 RESULTS_URL을 바꿔 끼운다
+// config.js의 RESULTS_URL은 실제 시트 주소라 테스트마다 resultsUrl(기본 '')로 바꿔 끼운다.
+// 그래야 테스트가 진짜 시트로 보내지 않는다
 export function loadApp({ resultsUrl = '', fetch, localStorage = fakeLocalStorage() } = {}) {
   let config = read('js/config.js');
-  if (resultsUrl) {
-    const line = "const RESULTS_URL = '';";
-    if (!config.includes(line)) throw new Error('config.js에서 RESULTS_URL 줄을 찾지 못했습니다');
-    config = config.replace(line, `const RESULTS_URL = ${JSON.stringify(resultsUrl)};`);
-  }
+  const line = /^const RESULTS_URL = '[^']*';$/m;
+  if (!line.test(config)) throw new Error('config.js에서 RESULTS_URL 줄을 찾지 못했습니다');
+  config = config.replace(line, `const RESULTS_URL = ${JSON.stringify(resultsUrl)};`);
   const ctx = vm.createContext({
     console: { warn() {}, log: console.log, error: console.error },
     localStorage,
