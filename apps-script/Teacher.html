@@ -129,6 +129,15 @@
 <div id="toast"></div>
 
 <script>
+// 아래 스크립트가 시작부터 실패하면 빈 화면만 남는다. 그때는 이유를 화면에 적는다
+window.addEventListener('error', function (e) {
+  var app = document.getElementById('app');
+  if (app && !app.childNodes.length) app.textContent = '선생님 화면을 띄우지 못했어요. ' + (e.message || '');
+});
+</script>
+<script>
+// Apps Script가 이 페이지에 자기 스크립트를 함께 넣는다. 이름이 겹치지 않게 전부 함수 안에 둔다
+(function () {
 // js/config.js의 LANGS·LEVELS와 같아야 한다
 const LANGS = [
   { code: 'en', name: 'English', flag: '🇺🇸' }, { code: 'zh', name: '中文', flag: '🇨🇳' },
@@ -895,6 +904,7 @@ async function clearKey(name, keyField) {
 }
 
 load();
+})();
 </script>
 </body>
 </html>
