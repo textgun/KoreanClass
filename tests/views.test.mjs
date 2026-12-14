@@ -125,3 +125,30 @@ test('문법 활동 세 종류 모두 선택 언어를 쓰고 번역이 없으�
     }
   }
 });
+
+test('9단원 과거형과 장소 조사를 비우고 문장에 남은 단어는 보기에서 뺀다', () => {
+  const qs = fn('generateFillBlankQuestions')(unit);
+  assert.deepEqual(qs.map(q => q.answer).sort().join(), ['집에서','회사에서','공원에서','읽었어요','좋았어요','만났어요'].sort().join());
+  for (const q of qs) {
+    assert.equal(q.display.replace('___', q.answer), q.example.ko);
+    assert.equal(new Set(q.options).size, 4);
+    const visible = q.display.replace(/[.,!?]/g, '').split(' ');
+    assert.ok(q.options.every(w => !visible.includes(w)));
+  }
+});
+
+test('문법 위치를 찾지 못하면 임의로 비우거나 빈 활동을 열지 않는다', () => {
+  const u = { vocabulary: [], grammar: [{ pattern: '-었/았', examples: [{ ko: '집에 책이 있어요.' }] }] };
+  assert.equal(fn('generateFillBlankQuestions')(u).length, 0);
+  assert.ok(!fn('getUnitActivities')(u).includes('fillblank'));
+});
+
+test('문법 패턴 앞의 ~·-와 품사 자리표(N·V)를 떼고 그 문법이 붙은 낱말을 비운다', () => {
+  const find = fn('findPatternBlankIdx');
+  const words = ['커피', '한', '잔', '주세요'];
+  assert.equal(find(words, '~ 주세요 (요청)'), 3);
+  assert.equal(find(words, 'N 주세요 (부탁)'), 3);
+  assert.equal(find(['케이크도', '주세요'], 'N도 (추가)'), 0);
+  assert.equal(find(['빵을', '먹고', '싶어요'], 'V-고 싶어요 (바람)'), 1);
+  assert.equal(find(['집에서', '쉬어요'], '~에서 (장소)'), 0);
+});

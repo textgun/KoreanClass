@@ -11,7 +11,8 @@ function getUnitActivities(unit) {
     if (unit.vocabulary.length >= 4) acts.push('quiz', 'matching', 'linematch');
     acts.push('dictation');
   }
-  if (unit.grammar.length > 0) { acts.push('fillblank'); acts.push('sentorder'); acts.push('oxquiz'); }
+  if (fillBlankCandidates(unit).length) acts.push('fillblank');
+  if (unit.grammar.length > 0) acts.push('sentorder', 'oxquiz');
   if ((unit.quizzes || []).length > 0) acts.push('pdfquiz');
   return acts;
 }
@@ -268,36 +269,54 @@ function generateQuizQuestions(vocab) {
 }
 
 function findPatternBlankIdx(words, pattern) {
-  const core = pattern.replace(/^[~\-]/, '').replace(/\s*\(.*\)/, '').split('/')[0].trim();
-  if (core.length >= 2) {
-    const idx = words.findIndex(w => w.replace(/[.,!?]/, '').endsWith(core));
+  const forms = pattern.replace(/\s+\([^)]*\)\s*$/, '').split('/')
+    // "~ 주세요", "N 주세요", "N도", "V-고 싶어요"처럼 앞에 붙은 ~·-와 품사 자리표(N·V·A)는 뗀다
+    .map(s => s.trim().replace(/^(?:[A-Z]+\s*)?[~-]?\s*/, '')).filter(Boolean);
+  // 과거형은 읽었어요·좋았어요처럼 어미 앞에 오거나 만났어요·했어요처럼 축약된다.
+  if (forms.some(f => ['었', '았', '였'].includes(f))) {
+    return words.findLastIndex(w => [...w].some(ch => {
+      const code = ch.charCodeAt(0) - 0xac00;
+      // 받침 ㅆ과 모음 ㅏ, ㅐ, ㅓ, ㅕ, ㅘ, ㅙ, ㅝ, ㅞ (있어요 등 제외)
+      return code >= 0 && code < 11172 && code % 28 === 20 &&
+        [0, 1, 4, 6, 9, 10, 14, 15].includes(Math.floor(code / 28) % 21);
+    }));
+  }
+  for (const form of forms) {
+    const parts = form.split(/\s+/);
+    const idx = words.findIndex((word, i) => word.endsWith(parts[0]) &&
+      parts.slice(1).every((part, j) => words[i + j + 1] === part));
     if (idx >= 0) return idx;
   }
-  return Math.floor(words.length / 2);
+  return -1;
+}
+
+function fillBlankCandidates(unit) {
+  const pool = new Set();
+  const candidates = [];
+  for (const g of unit.grammar) {
+    for (const example of g.examples || []) {
+      const tokens = example.ko.trim().split(/\s+/);
+      const words = tokens.map(w => w.replace(/[.,!?]+$/, ''));
+      for (const w of words) if (w) pool.add(w);
+      if (words.length < 2) continue;
+      const idx = findPatternBlankIdx(words, g.pattern);
+      if (idx < 0) continue;
+      const answer = words[idx];
+      if (words.indexOf(answer) !== words.lastIndexOf(answer)) continue;
+      tokens[idx] = '___' + tokens[idx].slice(answer.length);
+      candidates.push({ display: tokens.join(' '), answer, example, excluded: new Set(words) });
+    }
+  }
+  for (const v of unit.vocabulary || []) if (v.word) pool.add(v.word);
+  return candidates.map(({ excluded, ...q }) => ({
+    ...q, distractors: [...pool].filter(w => !excluded.has(w))
+  })).filter(q => q.distractors.length > 0);
 }
 
 function generateFillBlankQuestions(unit) {
-  const qs = [];
-  unit.grammar.forEach(g => {
-    (g.examples || []).forEach(ex => {
-      const words = ex.ko.split(' ');
-      if (words.length < 2) return;
-      const idx = findPatternBlankIdx(words, g.pattern);
-      const answer = words[idx].replace(/[.,!?]/g, '');
-      if (!answer) return;
-      const display = words.map((w, i) => i === idx ? '___' : w).join(' ');
-      const allWords = [];
-      unit.grammar.forEach(gg => (gg.examples || []).forEach(e => e.ko.split(' ').forEach(w => {
-        const cleaned = w.replace(/[.,!?]/g, '');
-        if (cleaned && cleaned !== answer && cleaned.length > 0) allWords.push(cleaned);
-      })));
-      const distractors = shuffle([...new Set(allWords)]).slice(0, 3);
-      while (distractors.length < 3) distractors.push('???' + distractors.length);
-      const options = shuffle([answer, ...distractors]);
-      qs.push({ display, answer, options, example: ex });
-    });
-  });
-  return shuffle(qs).slice(0, Math.min(8, qs.length));
+  return shuffle(fillBlankCandidates(unit)).slice(0, 8).map(({ distractors, ...q }) => ({
+    ...q, options: shuffle([q.answer, ...shuffle(distractors).slice(0, 3)])
+  }));
 }
 
 function generateSentenceOrderQuestions(unit) {
