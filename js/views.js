@@ -353,8 +353,13 @@ function renderStudentActivity() {
 }
 
 async function exitGame() {
+  const g = state.game;
+  if (!g || g.confirmingExit) return;
+  g.confirmingExit = true;
   const ok = await showConfirm('게임 종료', '정말 종료하시겠습니까?\n\n진행 상황은 저장되지 않습니다.', true);
-  if (!ok) return;
+  g.confirmingExit = false;
+  if (!ok || state.game !== g || g.finished) return;
+  clearInterval(g.timerInt);
   state.view = 'student-unit';
   state.game = null;
   state.stats.streak = 0;
@@ -438,6 +443,8 @@ function startQuizTimer() {
   if (g.timerInt) clearInterval(g.timerInt);
   g.timeLeft = 10;
   g.timerInt = setInterval(() => {
+    if (state.game !== g) { clearInterval(g.timerInt); return; }
+    if (g.confirmingExit) return;
     g.timeLeft -= 0.1;
     const fill = $('#qtfill');
     if (fill) fill.style.width = (g.timeLeft / 10 * 100) + '%';
@@ -462,7 +469,11 @@ function answerQuiz(selected, q) {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast('아쉬워요', 'danger');
   }
-  setTimeout(() => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1400);
+  setTimeout(() => {
+    if (state.game !== g) return;
+    g.index++;
+    if (g.index >= g.total) showResult(); else render();
+  }, 1400);
 }
 
 /* ---------- Matching ---------- */
@@ -812,26 +823,32 @@ function renderSentenceOrderGame() {
 
   const target = el('div', { class: 'so-target' });
   if (g.placed.length === 0) target.appendChild(el('span', { class: 'text-muted' }, '아래 단어를 순서대로 클릭하세요'));
-  g.placed.forEach((p, i) => target.appendChild(el('div', { class: 'so-word', onClick: () => { g.placed.splice(i, 1); render(); }}, p.w)));
+  g.placed.forEach((p, i) => target.appendChild(el('div', { class: 'so-word', onClick: () => { if (g.answering) return; g.placed.splice(i, 1); render(); }}, p.w)));
   root.appendChild(target);
 
   const bank = el('div', { class: 'so-bank' });
   g.bank.forEach(b => {
     const used = g.placed.includes(b);
-    bank.appendChild(el('div', { class: 'so-word' + (used ? ' used' : ''), onClick: () => { if (!used) { g.placed.push(b); render(); }}}, b.w));
+    bank.appendChild(el('div', { class: 'so-word' + (used ? ' used' : ''), onClick: () => { if (!used && !g.answering) { g.placed.push(b); render(); }}}, b.w));
   });
   root.appendChild(bank);
   
-  const submitBtn = el('button', { class: 'btn btn-primary btn-block btn-lg', style: 'margin-top:14px; display:flex; align-items:center; justify-content:center; gap:6px;', onClick: submitSO });
+  const submitBtn = el('button', { class: 'btn btn-primary btn-block btn-lg', style: 'margin-top:14px; display:flex; align-items:center; justify-content:center; gap:6px;', onClick: () => submitSO(q) });
   submitBtn.appendChild(el('i', { 'data-lucide': 'check', style: 'width:18px; height:18px; color:#fff;' }));
   submitBtn.appendChild(document.createTextNode('제출'));
   root.appendChild(submitBtn);
   
   return root;
 }
-function submitSO() {
+function lockAnswer(g, q) {
+  if (!g || !q || g.questions[g.index] !== q || g.answering) return false;
+  g.answering = true;
+  return true;
+}
+
+function submitSO(q = state.game?.questions[state.game.index]) {
   const g = state.game;
-  const q = g.questions[g.index];
+  if (!lockAnswer(g, q)) return;
   const made = g.placed.map(p => p.w).join(' ');
   const correct = made === q.original;
   if (correct) {
@@ -843,7 +860,7 @@ function submitSO() {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(`오답: ${q.original}`, 'danger');
   }
-  setTimeout(() => { g.index++; g.initialized = false; if (g.index >= g.total) showResult(); else render(); }, 1800);
+  setTimeout(() => { if (state.game !== g) return; g.answering = false; g.index++; g.initialized = false; if (g.index >= g.total) showResult(); else render(); }, 1800);
 }
 
 /* ---------- OX ---------- */
@@ -872,6 +889,7 @@ function renderOXGame() {
 }
 function answerOX(userAns, q) {
   const g = state.game;
+  if (!lockAnswer(g, q)) return;
   const correct = userAns === q.correct;
   if (correct) {
     const points = 12 + g.combo * 3;
@@ -882,7 +900,7 @@ function answerOX(userAns, q) {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(q.correct ? '정답은 O입니다!' : '정답은 X입니다!', 'danger');
   }
-  setTimeout(() => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1300);
+  setTimeout(() => { if (state.game !== g) return; g.answering = false; g.index++; if (g.index >= g.total) showResult(); else render(); }, 1300);
 }
 
 /* ---------- PDF Quiz (multiple choice from PDF) ---------- */
@@ -935,6 +953,8 @@ function answerPdfQuiz(idx, q) {
    ========================================================= */
 function showResult() {
   const g = state.game;
+  if (!g || g.finished) return;
+  g.finished = true;
   const total = g.correct + g.wrong;
   const percent = total > 0 ? Math.round((g.correct / total) * 100) : 0;
   const stars = calcStars(percent);

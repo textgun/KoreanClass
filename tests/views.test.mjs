@@ -53,3 +53,59 @@ test('OX 문제의 X 문장은 원래 예문과 다르다', () => {
   assert.ok(qs.length > 0);
   for (const q of qs) assert.equal(examples.has(q.sentence), q.correct);
 });
+
+for (const activity of ['oxquiz', 'sentorder']) {
+  test(activity + ' 연속 제출은 한 문제만 진행하고 결과는 한 번만 기록한다', () => {
+    const { ctx, get } = loadApp();
+    const pending = [];
+    let sent = 0;
+    Object.assign(ctx, { toast() {}, render() {}, recordResult() { sent++; },
+      setTimeout(fn) { pending.push(fn); } });
+    const state = get('state');
+    state.units = [unit];
+    state.currentUnitId = unit.id;
+    get('initGame')(activity);
+    const g = state.game;
+    if (g.questions.length === 1) g.questions.push({ ...g.questions[0] });
+    g.total = 2;
+    for (let i = 0; i < 2; i++) {
+      const q = g.questions[i];
+      g.placed = q.words?.map(w => ({ w }));
+      const submit = () => activity === 'oxquiz' ? ctx.answerOX(q.correct, q) : ctx.submitSO(q);
+      submit(); submit();
+      assert.equal(g.correct, i + 1);
+      assert.equal(pending.length, 1);
+      pending.shift()();
+      assert.equal(g.index, i + 1);
+    }
+    ctx.showResult();
+    assert.equal(sent, 1);
+  });
+}
+
+test('4지선다 종료 창에서 정지, 취소하면 이어서 진행, 종료하면 타이머 해제', async () => {
+  const { ctx, get } = loadApp();
+  let tick, close, cleared;
+  Object.assign(ctx, { render() {}, $: () => null,
+    setInterval(fn) { tick = fn; return 42; },
+    clearInterval(id) { cleared = id; },
+    showConfirm: () => new Promise(resolve => { close = resolve; }) });
+  const state = get('state');
+  const g = state.game = { activity: 'quiz', wrong: 0 };
+  ctx.startQuizTimer();
+  tick();
+  const left = g.timeLeft;
+  const cancel = ctx.exitGame();
+  for (let i = 0; i < 120; i++) tick();
+  assert.equal(g.timeLeft, left);
+  assert.equal(g.wrong, 0);
+  close(false);
+  await cancel;
+  tick();
+  assert.equal(g.timeLeft, left - 0.1);
+  const exit = ctx.exitGame();
+  close(true);
+  await exit;
+  assert.equal(cleared, 42);
+  assert.equal(state.game, null);
+});
