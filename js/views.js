@@ -156,7 +156,7 @@ function renderStudentUnit() {
         g.examples.forEach(ex => {
           const item = el('div', { class: 'student-grammar-example' });
           item.appendChild(el('div', { class: 'ko' }, ex.ko));
-          const trans = ex[state.language] || ex.en;
+          const trans = getTranslation(ex);
           if (trans) item.appendChild(el('div', { class: 'trans' }, trans));
           exList.appendChild(item);
         });
@@ -294,7 +294,7 @@ function generateFillBlankQuestions(unit) {
       const distractors = shuffle([...new Set(allWords)]).slice(0, 3);
       while (distractors.length < 3) distractors.push('???' + distractors.length);
       const options = shuffle([answer, ...distractors]);
-      qs.push({ display, answer, options, en: ex.en });
+      qs.push({ display, answer, options, example: ex });
     });
   });
   return shuffle(qs).slice(0, Math.min(8, qs.length));
@@ -305,7 +305,7 @@ function generateSentenceOrderQuestions(unit) {
   unit.grammar.forEach(g => {
     (g.examples || []).forEach(ex => {
       const words = ex.ko.split(' ');
-      if (words.length >= 3) qs.push({ words, original: ex.ko, en: ex.en });
+      if (words.length >= 3) qs.push({ words, original: ex.ko, example: ex });
     });
   });
   return shuffle(qs).slice(0, Math.min(6, qs.length));
@@ -315,11 +315,11 @@ function generateOXQuestions(unit) {
   const qs = [];
   unit.grammar.forEach(g => {
     (g.examples || []).forEach(ex => {
-      qs.push({ sentence: ex.ko, en: ex.en, correct: true });
+      qs.push({ sentence: ex.ko, example: ex, correct: true });
       const words = ex.ko.split(' ');
       if (words.length >= 2) {
         const shuffled = shuffle([...words]).join(' ');
-        if (shuffled !== ex.ko) qs.push({ sentence: shuffled, en: ex.en, correct: false });
+        if (shuffled !== ex.ko) qs.push({ sentence: shuffled, example: ex, correct: false });
       }
     });
   });
@@ -782,7 +782,7 @@ function renderFillBlankGame() {
     if (i < arr.length - 1) sentenceDiv.appendChild(el('span', { class: 'quiz-blank' }, '___'));
   });
   sentence.appendChild(sentenceDiv);
-  sentence.appendChild(el('div', { class: 'quiz-hint' }, `💡 ${q.en}`));
+  sentence.appendChild(el('div', { class: 'quiz-hint' }, `💡 ${getTranslation(q.example)}`));
   root.appendChild(sentence);
 
   const opts = el('div', { class: 'quiz-options', id: 'fbopts' });
@@ -819,7 +819,7 @@ function renderSentenceOrderGame() {
   if (!q) { showResult(); return el('div'); }
   if (!g.initialized) { g.bank = shuffle(q.words.map((w, i) => ({ w, i }))); g.placed = []; g.initialized = true; }
   const root = el('div');
-  root.appendChild(el('p', { class: 'quiz-hint so-hint' }, '💡 ' + q.en));
+  root.appendChild(el('p', { class: 'quiz-hint so-hint' }, '💡 ' + getTranslation(q.example)));
 
   const target = el('div', { class: 'so-target' });
   if (g.placed.length === 0) target.appendChild(el('span', { class: 'text-muted' }, '아래 단어를 순서대로 클릭하세요'));
@@ -871,7 +871,7 @@ function renderOXGame() {
   const root = el('div');
   const box = el('div', { class: 'ox-sentence' });
   box.appendChild(el('div', {}, q.sentence));
-  box.appendChild(el('div', { class: 'text-muted', style: 'margin-top:10px; font-size:0.95rem' }, `힌트: ${q.en}`));
+  box.appendChild(el('div', { class: 'text-muted', style: 'margin-top:10px; font-size:0.95rem' }, `힌트: ${getTranslation(q.example)}`));
   root.appendChild(box);
   
   const btns = el('div', { class: 'ox-buttons' });

@@ -93,7 +93,8 @@
   .lang { display: grid; grid-template-columns: 52px 1fr; gap: 6px; align-items: start; font-size: 0.82rem; }
   .lang-tag { padding-top: 8px; color: var(--muted); white-space: nowrap; }
   .sub { font-size: 0.82rem; color: var(--muted); font-weight: 700; margin: 10px 0 6px; }
-  .ex-row { display: grid; grid-template-columns: 1fr 1fr auto; gap: 6px; margin-bottom: 6px; }
+  .ex-row > .langs { grid-column: 1 / -1; grid-row: 2; }
+  .ex-row { display: grid; grid-template-columns: 1fr auto; gap: 6px; margin-bottom: 6px; }
   .opt-row { display: grid; grid-template-columns: auto 1fr; gap: 8px; align-items: center; margin-bottom: 6px; }
   .opt-row input[type=radio] { width: 18px; height: 18px; accent-color: var(--green); }
   .savebar { position: fixed; left: 0; right: 0; bottom: 0; background: var(--card); border-top: 1px solid var(--line); z-index: 20; }
@@ -118,8 +119,6 @@
     .item-head.vocab > :nth-child(4) { grid-column: 2; }
     .unit-row { grid-template-columns: 34px 1fr; }
     .unit-row .row.end { grid-column: 1 / -1; justify-content: flex-start; }
-    .ex-row { grid-template-columns: 1fr auto; }
-    .ex-row > :nth-child(2) { grid-column: 1; }
   }
 </style>
 </head>
@@ -469,8 +468,9 @@ function field(obj, key, attrs) {
   return el(multi ? 'textarea' : 'input', a);
 }
 function langGrid(obj, key, opts) {
-  if (!obj[key] || typeof obj[key] !== 'object') obj[key] = {};
-  const m = obj[key];
+  // key가 null이면 obj 자체에 언어별 칸을 둔다 (예문의 ko 옆 번역)
+  if (key !== null && (!obj[key] || typeof obj[key] !== 'object')) obj[key] = {};
+  const m = key === null ? obj : obj[key];
   return el('div', { class: 'langs' }, LANGS.map(l => el('label', { class: 'lang' }, [
     el('span', { class: 'lang-tag' }, `${l.flag} ${l.code}`),
     field(m, l.code, { placeholder: l.code === 'en' && opts.enRequired ? 'English (꼭 넣기)' : l.name, multiline: opts.multiline, rows: opts.multiline ? 2 : null })
@@ -521,7 +521,7 @@ function renderEditor() {
     if (!Array.isArray(g.examples)) g.examples = [];
     const examples = g.examples.map((ex, j) => el('div', { class: 'ex-row' }, [
       field(ex, 'ko', { placeholder: '한국어 예문', 'aria-label': '한국어 예문' }),
-      field(ex, 'en', { placeholder: 'English', 'aria-label': '영어 번역' }),
+      langGrid(ex, null, { enRequired: true }),
       removeButton(g.examples, j)
     ]));
     gram.appendChild(el('div', { class: 'item' }, [
@@ -690,7 +690,7 @@ function buildPrompt(material, hasPdf) {
     'From the material, produce:',
     '- title: a short Korean title. If the material shows a lesson number, use the form "9단원 - 공원에서 산책했어요".',
     '- vocabulary: the useful Korean words and expressions in the material, usually 8 to 20. For each: the Korean word, its romanization with hyphens between syllables (like "gong-won"), one fitting emoji, and its meaning in every language.',
-    '- grammar: the 1 to 3 main grammar patterns. Write each pattern as a short Korean label like "~에서 (장소)" or "~고 싶어요 (바람)", in Korean only. For each: a short explanation in every language, and 2 or 3 short Korean example sentences that use the pattern, each with an English translation.',
+    '- grammar: the 1 to 3 main grammar patterns. Write each pattern as a short Korean label like "~에서 (장소)" or "~고 싶어요 (바람)", in Korean only. For each: a short explanation in every language, and 2 or 3 short Korean example sentences that use the pattern, each translated into every language.',
     '- quizzes: 5 or 6 fill-in-the-blank questions. Write a Korean sentence with the blank as ___, give 4 options with exactly one correct answer, the index of the correct option (0 to 3), and as the hint the meaning of the whole sentence in every language. Vary which option is correct.',
     '',
     'Rules:',
@@ -711,7 +711,7 @@ function unitSchema() {
   return obj({
     title: { type: 'string' },
     vocabulary: { type: 'array', items: obj({ word: { type: 'string' }, romanization: { type: 'string' }, emoji: { type: 'string' }, translations: langs }) },
-    grammar: { type: 'array', items: obj({ pattern: { type: 'string' }, explanation: langs, examples: { type: 'array', items: obj({ ko: { type: 'string' }, en: { type: 'string' } }) } }) },
+    grammar: { type: 'array', items: obj({ pattern: { type: 'string' }, explanation: langs, examples: { type: 'array', items: obj({ ko: { type: 'string' }, ...langs.properties }) } }) },
     quizzes: { type: 'array', items: obj({ question: { type: 'string' }, options: { type: 'array', items: { type: 'string' } }, correct: { type: 'integer' }, hint: langs }) }
   });
 }

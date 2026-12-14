@@ -309,8 +309,8 @@ function validateUnit_(u) {
     return {
       pattern: str(g.pattern, 80),
       explanation: langs(g.explanation, 600),
-      examples: list(g.examples).map(function (ex) { return { ko: str(ex && ex.ko, 200), en: str(ex && ex.en, 200) }; })
-        .filter(function (ex) { return ex.ko || ex.en; })
+      examples: list(g.examples).map(function (ex) { return Object.assign({ ko: str(ex && ex.ko, 200) }, langs(ex, 200)); })
+        .filter(function (ex) { return ex.ko || Object.keys(ex).length > 1; })
     };
   }).filter(function (g) { return g.pattern || g.examples.length || Object.keys(g.explanation).length; });
   out.grammar.forEach(function (g, i) {
@@ -321,6 +321,9 @@ function validateUnit_(u) {
     g.examples.forEach(function (ex, j) {
       if (!ex.ko) errors.push(label + ' 예문 ' + (j + 1) + ': 한국어 문장이 비었어요.');
       if (!ex.en) errors.push(label + ' 예문 ' + (j + 1) + ': 영어 번역이 비었어요.');
+      LANG_CODES.forEach(function (c) {
+        if (ex[c] && HANGUL.test(ex[c])) errors.push(label + ' 예문 ' + (j + 1) + ': ' + c + ' 번역에 한글이 섞였어요.');
+      });
     });
   });
 

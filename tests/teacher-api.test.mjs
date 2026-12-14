@@ -145,6 +145,7 @@ test('문법에는 패턴과 예문이 있어야 하고, 예문에는 한국어�
   assert.match(bad({ title: 't', grammar: [{ pattern: '~에서', examples: [] }] }), /예문이 하나 이상/);
   assert.match(bad({ title: 't', grammar: [{ pattern: '~에서', examples: [{ ko: '집에서 쉬어요.' }] }] }), /예문 1: 영어 번역/);
   assert.match(bad({ title: 't', grammar: [{ explanation: { en: 'x' }, examples: [{ ko: 'a', en: 'b' }] }] }), /문법 패턴이 비었어요/);
+  assert.match(bad({ title: 't', grammar: [{ pattern: '~에서', examples: [{ ko: '집에서 쉬어요.', en: 'I rest at home.', vi: '집에서' }] }] }), /예문 1: vi 번역에 한글/);
 });
 
 test('문제의 빈 보기는 빼고 정답 번호를 맞춰 옮긴다', () => {
@@ -231,4 +232,15 @@ test('모델 이름과 키 모양이 이상하면 저장하지 않는다', () =>
   const app = loadAppsScript();
   assert.match(errorOf(() => app.get('teacherSaveSettings')({ geminiModel: 'models/../x' })), /모델 이름/);
   assert.match(errorOf(() => app.get('teacherSaveSettings')({ claudeKey: 'two words' })), /API 키 모양/);
+});
+
+test('예문 번역은 저장 후 학생 API까지 유지되고 미지원 키는 제외한다', () => {
+  const app = loadAppsScript();
+  const u = sampleUnit();
+  Object.assign(u.grammar[0].examples[0], { vi: 'Tôi dọn nhà.', ja: '掃除します。', other: 'x' });
+  app.get('teacherSaveUnit')(u);
+  const ex = JSON.parse(units(app)).units[0].grammar[0].examples[0];
+  assert.equal(ex.vi, 'Tôi dọn nhà.');
+  assert.equal(ex.ja, '掃除します。');
+  assert.equal(ex.other, undefined);
 });

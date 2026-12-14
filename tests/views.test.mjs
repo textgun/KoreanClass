@@ -109,3 +109,19 @@ test('4지선다 종료 창에서 정지, 취소하면 이어서 진행, 종료�
   assert.equal(cleared, 42);
   assert.equal(state.game, null);
 });
+
+test('문법 활동 세 종류 모두 선택 언어를 쓰고 번역이 없으면 영어를 쓴다', () => {
+  const { get } = loadApp();
+  const u = sampleUnit();
+  for (const g of u.grammar) for (const ex of g.examples) ex.vi = '베트남어';
+  for (const name of ['generateFillBlankQuestions', 'generateSentenceOrderQuestions', 'generateOXQuestions']) {
+    const qs = get(name)(u);
+    assert.ok(qs.length);
+    for (const q of qs) {
+      get('state').language = 'vi';
+      assert.equal(get('getTranslation')(q.example), '베트남어');
+      get('state').language = 'ne';
+      assert.equal(get('getTranslation')(q.example), q.example.en);
+    }
+  }
+});
