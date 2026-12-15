@@ -210,3 +210,29 @@ test('OX 틀린 문장은 끝 부호가 문장 끝에 그대로 있어 부호 �
     }
   }
 });
+
+test('게임 중 얻은 XP는 결과 화면에서 받고, 중간에 나가면 받지 않는다', async () => {
+  const { ctx, get, state } = gameApp();
+  const pending = [];
+  Object.assign(ctx, { setTimeout(fn) { pending.push(fn); }, recordResult() {}, saveStats() {},
+    showConfirm: async () => true });
+  const play = () => {
+    get('initGame')('oxquiz');
+    const g = state.game;
+    const q = g.questions[0];
+    ctx.answerOX(q.correct, q);
+    pending.shift()();
+    return g;
+  };
+  const start = state.stats.xp;
+  play();
+  assert.equal(state.stats.xp, start);
+  await ctx.exitGame();
+  assert.equal(state.stats.xp, start);
+
+  const g = play();
+  g.total = g.index;
+  ctx.showResult();
+  assert.ok(g.xp > 0);
+  assert.equal(state.stats.xp, start + g.xp);
+});

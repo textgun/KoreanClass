@@ -32,6 +32,8 @@ function addXP(amount) {
     toast(`🎉 레벨 UP! Level ${newLevel}`, 'accent');
   }
 }
+// 게임 중에 얻은 XP는 모아 두었다가 결과 화면으로 갈 때 준다. 중간에 나가면 "저장되지 않습니다"대로 버린다
+function earnXP(amount) { state.game.xp += amount; }
 function checkBadges(ctx) {
   const newBadges = [];
   const has = b => state.stats.badges.includes(b);
@@ -214,7 +216,7 @@ function startActivity(activity) {
    ========================================================= */
 function initGame(activity) {
   const unit = allUnits().find(u => u.id === state.currentUnitId);
-  state.game = { activity, unit, score: 0, combo: 0, maxCombo: 0, correct: 0, wrong: 0, index: 0, total: 0 };
+  state.game = { activity, unit, score: 0, combo: 0, maxCombo: 0, correct: 0, wrong: 0, index: 0, total: 0, xp: 0 };
   const g = state.game;
 
   if (activity === 'flashcard') {
@@ -433,7 +435,7 @@ function renderFlashcardGame() {
   wrongBtn.appendChild(document.createTextNode('몰라요'));
   ctrl.appendChild(wrongBtn);
   
-  const rightBtn = el('button', { class: 'btn btn-success', style: 'display:inline-flex; align-items:center; justify-content:center; gap:6px', onClick: () => { g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.score += 10 + g.combo * 2; addXP(5); state.stats.streak++; nextFC(); } });
+  const rightBtn = el('button', { class: 'btn btn-success', style: 'display:inline-flex; align-items:center; justify-content:center; gap:6px', onClick: () => { g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.score += 10 + g.combo * 2; earnXP(5); state.stats.streak++; nextFC(); } });
   rightBtn.appendChild(el('i', { 'data-lucide': 'check', style: 'width:15px; height:15px; color:#fff;' }));
   rightBtn.appendChild(document.createTextNode('알아요'));
   ctrl.appendChild(rightBtn);
@@ -496,7 +498,7 @@ function answerQuiz(selected, q) {
   if (correct) {
     const points = 10 + Math.round(g.timeLeft * 2) + g.combo * 3;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
-    addXP(10); state.stats.streak++;
+    earnXP(10); state.stats.streak++;
     toast(`+${points}점`, 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
@@ -554,7 +556,7 @@ function selectMatchCard(c) {
       g.index = g.matched.size;
       const points = 20 + g.combo * 5;
       g.score += points; g.combo++; g.correct++; g.maxCombo = Math.max(g.maxCombo, g.combo);
-      addXP(15); state.stats.streak++;
+      earnXP(15); state.stats.streak++;
       g.selected = [];
       toast(`매칭! +${points}`, 'success');
       if (g.matched.size === g.pairs.length) { setTimeout(showResult, 600); return; }
@@ -684,7 +686,7 @@ function tryLineMatch(g) {
     g.index = g.connections.length;
     const points = 20 + g.combo * 5;
     g.score += points; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.correct++;
-    addXP(15); state.stats.streak++;
+    earnXP(15); state.stats.streak++;
     const vocab = g.vocab.find(v => v.word === g.selectedLeft.id);
     if (vocab) speakKorean(vocab.word);
     toast(`연결! +${points}`, 'success');
@@ -797,7 +799,7 @@ function checkDictation(g, card, inputEl) {
   g.lastCorrect = correct;
   if (correct) {
     g.score += 20 + g.combo * 3; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.correct++;
-    addXP(12); state.stats.streak++;
+    earnXP(12); state.stats.streak++;
     toast(`정답! +${20 + g.combo * 3}`, 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
@@ -840,7 +842,7 @@ function answerFillBlank(selected, q) {
   if (correct) {
     const points = 15 + g.combo * 3;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
-    addXP(12); state.stats.streak++;
+    earnXP(12); state.stats.streak++;
     toast(`정답! +${points}`, 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
@@ -891,7 +893,7 @@ function submitSO(q = state.game?.questions[state.game.index]) {
   if (correct) {
     const points = 25 + g.combo * 5;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
-    addXP(18); state.stats.streak++;
+    earnXP(18); state.stats.streak++;
     toast(`완벽! +${points}`, 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
@@ -931,7 +933,7 @@ function answerOX(userAns, q) {
   if (correct) {
     const points = 12 + g.combo * 3;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
-    addXP(8); state.stats.streak++;
+    earnXP(8); state.stats.streak++;
     toast(`정답! +${points}`, 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
@@ -976,7 +978,7 @@ function answerPdfQuiz(idx, q) {
   if (correct) {
     const points = 20 + g.combo * 4;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
-    addXP(15); state.stats.streak++;
+    earnXP(15); state.stats.streak++;
     toast(`정답! +${points}`, 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
@@ -996,6 +998,7 @@ function showResult() {
   const percent = total > 0 ? Math.round((g.correct / total) * 100) : 0;
   const stars = calcStars(percent);
   recordBestScore(g.unit.id, g.activity, g.score);
+  addXP(g.xp);
   const newBadges = checkBadges({ perfectScore: percent === 100, streak: g.maxCombo });
   g.finalStars = stars; g.finalPercent = percent; g.newBadges = newBadges;
   saveStats();
