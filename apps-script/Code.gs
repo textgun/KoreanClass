@@ -295,8 +295,13 @@ function validateUnit_(u) {
   // 칸을 전부 비워 둔 항목은 편집기에서 '추가'만 누른 것이라 조용히 뺀다
   out.vocabulary = list(u.vocabulary).map(function (v) {
     v = v || {};
-    return { word: str(v.word, 50), romanization: str(v.romanization, 80), emoji: str(v.emoji, 16), translations: langs(v.translations, 200) };
-  }).filter(function (v) { return v.word || v.romanization || Object.keys(v.translations).length; });
+    const item = { word: str(v.word, 50), romanization: str(v.romanization, 80), emoji: str(v.emoji, 16), translations: langs(v.translations, 200) };
+    if (v.image != null) {
+      if (!GALLERY_CARDS.some(c => c[0] === v.image)) errors.push('그림 자료실에 없는 번호입니다.');
+      else item.image = v.image;
+    }
+    return item;
+  }).filter(function (v) { return v.image || v.word || v.romanization || Object.keys(v.translations).length; });
   out.vocabulary.forEach(function (v, i) {
     const label = '단어 ' + (i + 1) + (v.word ? '(' + v.word + ')' : '');
     if (!v.word) errors.push(label + ': 한국어 단어가 비었어요.');
@@ -602,9 +607,10 @@ function studentUnits_(name) {
     introIds:INTRO_TITLES.map((_,i) => 'intro:'+(i+1)).filter(id => !allowed || allowed.has(id)) };
   try {
     const pictures = galleryData_().pictures;
+    const linked = new Set(result.units.flatMap(u => (u.vocabulary || []).map(v => v.image)));
     result.pictures = {};
     for (const [id,,lesson] of GALLERY_CARDS) {
-      if (pictures[id] && result.introIds.includes('intro:'+lesson)) result.pictures[id] = pictures[id];
+      if (pictures[id] && (linked.has(id) || result.introIds.includes('intro:'+lesson))) result.pictures[id] = pictures[id];
     }
   } catch (err) { console.warn('그림 자료실 조회 실패',err.message); }
   return json_(result);

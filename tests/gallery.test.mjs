@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { loadApp, loadAppsScript, read } from './helpers.mjs';
+import { loadApp, loadAppsScript, sampleUnit, read } from './helpers.mjs';
 
 const picture = id => 'data:image/webp;base64,' + readFileSync(new URL('../assets/hangul/'+id+'.webp',import.meta.url)).toString('base64');
 const image = picture(208);
@@ -120,4 +120,66 @@ test('교체 미리보기 취소·저장 오류·재시도·원본 복원 흐름
   assert.equal(unitsAPI(app).pictures[32],image);
   await third.save.onclick();
   assert.deepEqual(unitsAPI(app).pictures,{});
+});
+
+test('공개 단원에 연결한 그림만 입문 과정과 별도로 전달하고 해제 후에는 제외한다',()=>{
+  const app=loadAppsScript();
+  const unit=sampleUnit();
+  const save=app.get('teacherSaveUnit');
+  const query=()=>JSON.parse(app.get('doPost')({postData:{contents:JSON.stringify({action:'studentUnits',student:'A'})}}).text);
+  const v=unit.vocabulary[0];
+  for (const bad of [999,image,'https://example.org/image']) {
+    v.image=bad;
+    assert.throws(()=>save(unit),/그림 자료실/);
+  }
+  v.image=32;
+  save(unit);
+  app.get('teacherSaveAccess')('A',[unit.id],0);
+  app.get('teacherChangePicture')(32,image,0);
+  app.get('teacherChangePicture')(174,picture(28),0);
+  const result=query();
+  assert.deepEqual(result.introIds,[]);
+  assert.deepEqual(result.pictures,{32:image});
+  assert.equal(result.units[0].vocabulary[0].image,32);
+  delete v.image;
+  save(unit);
+  assert.deepEqual(query().pictures,{});
+  assert.equal(query().units[0].vocabulary[0].image,undefined);
+  assert.equal(app.get('teacherGallery')().pictures[32],image);
+});
+
+test('단어 그림 선택창에서 같은 단어 우선 표시, 취소, 선택, 변경, 해제',async()=>{
+  const src=[...read('apps-script/Teacher.html').matchAll(/<script>([\s\S]*?)<\/script>/g)].at(-1)[1];
+  const node=tag=>({
+    tag,children:[],append(...children){this.children.push(...children);},
+    replaceChildren(...children){this.children=children;},querySelector(){return {focus(){}};},
+    appendChild(child){this.append(child);},setAttribute(k,v){this[k]=v;},
+    addEventListener(k,v){this['on'+k]=v;},showModal(){this.open=true;},close(){this.open=false;this.onclose();},remove(){}
+  });
+  const body=node('body');
+  const data=loadAppsScript().get('teacherGallery')();
+  data.pictures[32]=image;
+  const v={word:'우유',emoji:'🥛'};
+  const env={document:{body,createElement:node,createTextNode:s=>({textContent:s})},data,v};
+  vm.runInNewContext(src.replace('\nload();',`
+    S.editor=globalThis.editor={dirty:false};
+    call=async()=>data;
+    globalThis.row=wordPicture(v);
+  `),env);
+  const open=async()=>{
+    await env.row.children[v.image?1:0].onclick();
+    return body.children.at(-1).children.at(-1).children.at(-1).children;
+  };
+  const tiles=await open();
+  assert.equal(tiles.length,101);
+  body.children.at(-1).close();
+  assert.equal(env.editor.dirty,false);
+  (await open())[0].onclick();
+  assert.equal(v.image,32);
+  assert.equal(env.editor.dirty,true);
+  assert.equal(env.row.children[0].children.at(-1).src,image);
+  (await open())[1].onclick();
+  assert.equal(v.image,174);
+  env.row.children.at(-1).onclick();
+  assert.deepEqual(v,{word:'우유',emoji:'🥛'});
 });

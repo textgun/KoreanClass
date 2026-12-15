@@ -138,6 +138,10 @@
   .gallery-tag { font-size:13px; color:var(--green-deep); padding:3px 10px; border-radius:30px; font-weight:700; }
   .gallery-tag.changed { background:var(--green-soft); }
   .picture-dialog { width:min(540px,94vw); margin:auto; color:var(--ink); background:var(--card); padding:20px; border:none; border-radius:18px; }
+  .picture-dialog.picker { width:min(900px,96vw); max-height:90vh; }
+  .picker .gallery-grid { max-height:48vh; overflow:auto; }
+  .word-picture { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .word-picture img { width:60px; height:60px; object-fit:contain; }
   .picture-dialog::backdrop { background:#291c1677; }
   .picture-dialog > * + * { margin-top:14px; }
   .picture-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); text-align:center; gap:12px; }
@@ -511,14 +515,15 @@ function renderStudentDetail(name) {
 const gallery = { query:'', lesson:'', changed:false, data:null, error:'', loading:false };
 const originalPicture = id => STUDENT_URL + 'assets/hangul/' + id + '.webp';
 
-async function loadGallery() {
-  if (gallery.loading) return;
+function loadGallery() {
+  if (gallery.loading) return gallery.pending;
   gallery.loading = true;
   gallery.error = '';
-  render();
-  try { gallery.data = await call('teacherGallery'); }
-  catch (error) { gallery.error = msg(error); }
-  finally { gallery.loading = false; if (S.tab === 'gallery') render(); }
+  gallery.pending = call('teacherGallery').then(data => { gallery.data = data; })
+    .catch(error => { gallery.error = msg(error); })
+    .finally(() => { gallery.loading = false; if (S.tab === 'gallery') render(); });
+  if (S.tab === 'gallery') render();
+  return gallery.pending;
 }
 
 function galleryMatches([id,word,lesson], filters) {
@@ -539,19 +544,24 @@ function renderGallery() {
     if (gallery.loading) box.appendChild(el('div',{class:'card empty'},'그림 목록을 불러오고 있어요…'));
     return box;
   }
-  const {cards,pictures} = gallery.data;
+  return pictureBrowser(box,gallery);
+}
+
+function pictureBrowser(box,filters,pick,current,wordHint) {
+  const {cards,pictures} = filters.data;
   const count = el('p',{class:'muted small','aria-live':'polite'});
   const grid = el('div',{class:'gallery-grid'});
   const refresh = () => {
-    const matches = cards.filter(card=>galleryMatches(card,gallery));
+    const matches = cards.filter(card=>galleryMatches(card,filters));
+    if (pick) matches.sort((a,b)=>Number(b[1]===wordHint)-Number(a[1]===wordHint));
     count.textContent = matches.length + ' / ' + cards.length + '장 · 교체한 그림 ' + Object.keys(pictures).length + '장';
     grid.replaceChildren();
     for (const card of matches) {
       const [id,word,lesson] = card;
-      const tile = el('button',{class:'gallery-tile',onclick:()=>editPicture(card,refresh)},[
+      const tile = el('button',{class:'gallery-tile',onclick:()=>pick ? pick(id) : editPicture(card,refresh)},[
         el('img',{src:pictures[id] || originalPicture(id),alt:'',loading:'lazy'}),
         el('strong',{},word),el('span',{class:'muted small'},lesson+'과 · #'+id),
-        el('span',{class:pictures[id]?'gallery-tag changed':'gallery-tag'},pictures[id]?'교체됨':'그림 변경')
+        el('span',{class:pictures[id]?'gallery-tag changed':'gallery-tag'},pick ? (id===current?'현재 그림':'선택') : (pictures[id]?'교체됨':'그림 변경'))
       ]);
       grid.appendChild(tile);
     }
@@ -559,15 +569,72 @@ function renderGallery() {
   };
   const lessons = [...new Set(cards.map(c=>c[2]))];
   box.appendChild(el('div',{class:'gallery-filter'},[
-    el('input',{type:'search',placeholder:'단어 또는 그림 번호 검색','aria-label':'그림 검색',value:gallery.query,
-      oninput:e=>{gallery.query=e.target.value;refresh();}}),
-    el('select',{'aria-label':'입문 과정',onchange:e=>{gallery.lesson=e.target.value;refresh();}},
-      [el('option',{value:''},'전체 과정'),...lessons.map(n=>el('option',{value:String(n),selected:gallery.lesson===String(n)},n+'과'))]),
-    el('label',{},[el('input',{type:'checkbox',checked:gallery.changed,onchange:e=>{gallery.changed=e.target.checked;refresh();}}),' 교체한 그림만'])
+    el('input',{type:'search',placeholder:'단어 또는 그림 번호 검색','aria-label':'그림 검색',value:filters.query,
+      oninput:e=>{filters.query=e.target.value;refresh();}}),
+    el('select',{'aria-label':'입문 과정',onchange:e=>{filters.lesson=e.target.value;refresh();}},
+      [el('option',{value:''},'전체 과정'),...lessons.map(n=>el('option',{value:String(n),selected:filters.lesson===String(n)},n+'과'))]),
+    el('label',{},[el('input',{type:'checkbox',checked:filters.changed,onchange:e=>{filters.changed=e.target.checked;refresh();}}),' 교체한 그림만'])
   ]));
   box.append(count,grid);
   refresh();
   return box;
+}
+
+function wordPicture(v) {
+  const row = el('div',{class:'word-picture'});
+  const select = id => {
+    if (id === v.image) return;
+    if (id) v.image = id;
+    else delete v.image;
+    S.editor.dirty = true;
+    draw();
+  };
+  function draw() {
+    row.replaceChildren();
+    if (v.image) {
+      const id = v.image;
+      const preview = el('span',{class:'muted small'},'그림 #'+id+' 불러오는 중…');
+      row.appendChild(preview);
+      const show = () => {
+        preview.textContent = '#'+id;
+        if (gallery.error) preview.textContent += ' · 미리보기 실패';
+        else preview.appendChild(el('img',{src:gallery.data.pictures[id] || originalPicture(id),alt:'단어 그림'}));
+      };
+      if (gallery.data && !gallery.loading && !gallery.error) show();
+      else loadGallery().then(show);
+    }
+    row.appendChild(el('button',{class:'btn small',onclick:()=>pickWordPicture(v,select)},
+      v.image?'자료실에서 변경':'그림 자료실에서 선택'));
+    if (v.image) row.appendChild(el('button',{class:'btn small',onclick:()=>select(null)},'연결 해제'));
+  }
+  draw();
+  return row;
+}
+
+async function pickWordPicture(v,select) {
+  const word = String(v.word || '').trim().normalize('NFC');
+  const dialog = el('dialog',{class:'picture-dialog picker','aria-label':'단어 그림 선택',onclose:()=>dialog.remove()});
+  const body = el('div',{},'그림을 불러오는 중…');
+  dialog.append(el('div',{class:'bar'},[el('h2',{},word ? word+' · 그림 선택':'단어 그림 선택'),
+    el('button',{class:'btn small',onclick:()=>dialog.close()},'취소')]),
+    el('p',{class:'muted small'},'단원을 저장하면 적용돼요. 자료실에서 그림을 교체하면 이 단어에도 반영돼요.'),body);
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  if (!gallery.data || gallery.loading || gallery.error) await loadGallery();
+  if (!dialog.open) return;
+  body.replaceChildren();
+  if (gallery.error) {
+    body.append(el('p',{class:'err'},gallery.error),el('button',{class:'btn',onclick:()=>{
+      dialog.close();
+      pickWordPicture(v,select);
+    }},'다시 시도'));
+    return;
+  }
+  pictureBrowser(body,{data:gallery.data,query:'',lesson:'',changed:false},id=>{
+    dialog.close();
+    select(id);
+  },v.image,word);
+  body.querySelector('input').focus();
 }
 
 // 긴 쪽 420px 이내, 한 셀에 담길 때까지 품질과 크기를 조절한다.
@@ -812,6 +879,7 @@ function renderEditor() {
         field(v, 'emoji', { placeholder: '이모지', 'aria-label': '이모지' }),
         removeButton(u.vocabulary, i)
       ]),
+      wordPicture(v),
       langGrid(v, 'translations', { enRequired: true })
     ]));
   });
