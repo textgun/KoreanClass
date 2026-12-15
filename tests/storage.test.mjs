@@ -138,7 +138,7 @@ test('남겨 둔 단원도 없이 못 받으면 오류를 띄운다', async () =
   const { get } = loadApp({ resultsUrl: URL_, fetch: async () => { throw new TypeError('Failed to fetch'); } });
   get('loadLocal')();
   assert.equal(await get('loadUnits')(), true);
-  assert.match(get('state').loadError, /인터넷 연결/);
+  assert.equal(get('state').loadError, 'loadErrorOffline');
 });
 
 test('응답에 단원 목록이 없으면 가진 단원을 버리지 않는다', async () => {

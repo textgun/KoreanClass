@@ -16,23 +16,24 @@ const LANGS = [
   { code: 'hi', name: 'हिन्दी' }
 ];
 
-// 단원 난이도 4단계. 단원 목록을 이 순서대로 묶어 보여 준다
+// 단원 난이도 4단계. 단원 목록을 이 순서대로 묶어 보여 준다. 화면 이름은 i18n.js의 level_코드
 const LEVELS = [
-  { code: 'basic',        name: '기초',   icon: 'sprout',      color: '#326852' },
-  { code: 'intermediate', name: '중급',   icon: 'trending-up', color: '#47739e' },
-  { code: 'advanced',     name: '고급',   icon: 'flame',       color: '#ad5029' },
-  { code: 'master',       name: '마스터', icon: 'crown',       color: '#6a58a8' }
+  { code: 'basic',        icon: 'sprout',      color: '#326852' },
+  { code: 'intermediate', icon: 'trending-up', color: '#47739e' },
+  { code: 'advanced',     icon: 'flame',       color: '#ad5029' },
+  { code: 'master',       icon: 'crown',       color: '#6a58a8' }
 ];
 const DEFAULT_LEVEL = 'basic';
 
+// 활동. name은 결과와 함께 시트로 가서 선생님이 읽는 한국어 이름이다. 학생 화면 이름·설명은 i18n.js의 act_·actDesc_
 const ACTIVITIES = {
-  flashcard: { name: '단어카드',      icon: 'copy',           type: 'vocab',   desc: '카드를 뒤집으며 뜻 익히기' },
-  quiz:      { name: '4지선다 퀴즈', icon: 'help-circle',    type: 'vocab',   desc: '10초 안에 알맞은 뜻 고르기' },
-  matching:  { name: '매칭 게임',    icon: 'puzzle',         type: 'vocab',   desc: '단어와 뜻 카드의 짝 찾기' },
-  linematch: { name: '선 잇기',      icon: 'git-branch',     type: 'vocab',   desc: '단어와 뜻을 선으로 연결하기' },
-  dictation: { name: '받아쓰기',     icon: 'mic',            type: 'vocab',   desc: '발음을 듣고 한국어로 쓰기' },
-  fillblank: { name: '빈칸 채우기',  icon: 'edit-3',         type: 'grammar', desc: '빈칸에 들어갈 말 고르기' },
-  sentorder: { name: '문장 순서',    icon: 'align-left',     type: 'grammar', desc: '낱말을 순서대로 놓아 문장 만들기' },
-  oxquiz:    { name: 'OX 퀴즈',      icon: 'check-square',   type: 'grammar', desc: '문장이 맞는지 O·X로 고르기' },
-  pdfquiz:   { name: 'PDF 퀴즈',     icon: 'file-text',      type: 'pdfquiz', desc: '선생님 학습지 문제 풀기' }
+  flashcard: { name: '단어카드',      icon: 'copy',           type: 'vocab' },
+  quiz:      { name: '4지선다 퀴즈', icon: 'help-circle',    type: 'vocab' },
+  matching:  { name: '매칭 게임',    icon: 'puzzle',         type: 'vocab' },
+  linematch: { name: '선 잇기',      icon: 'git-branch',     type: 'vocab' },
+  dictation: { name: '받아쓰기',     icon: 'mic',            type: 'vocab' },
+  fillblank: { name: '빈칸 채우기',  icon: 'edit-3',         type: 'grammar' },
+  sentorder: { name: '문장 순서',    icon: 'align-left',     type: 'grammar' },
+  oxquiz:    { name: 'OX 퀴즈',      icon: 'check-square',   type: 'grammar' },
+  pdfquiz:   { name: 'PDF 퀴즈',     icon: 'file-text',      type: 'pdfquiz' }
 };

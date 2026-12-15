@@ -54,7 +54,7 @@ async function loadUnits() {
     return changed || data.units.length === 0;
   } catch (e) {
     console.warn('단원을 받지 못했습니다. 이 기기에 남은 단원을 씁니다:', e);
-    if (state.units.length === 0) state.loadError = '인터넷 연결을 확인하고 페이지를 다시 열어 주세요.';
+    if (state.units.length === 0) state.loadError = 'loadErrorOffline'; // 화면에서 고른 언어로 바꾼다 (i18n.js)
     return state.units.length === 0;
   } finally {
     state.unitsLoading = false;

@@ -27,6 +27,13 @@ function toast(msg, type = '') {
 }
 function getLangInfo() { return LANGS.find(l => l.code === state.language) || LANGS[0]; }
 
+// 화면 문구 (js/i18n.js). {name} 같은 자리에 vars 값을 넣는다.
+// 고른 언어에 없는 문구는 영어로, 영어에도 없으면 키를 그대로 보여 준다
+function t(key, vars = {}) {
+  const s = (STRINGS[state.language] || {})[key] ?? STRINGS.en[key] ?? key;
+  return s.replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+}
+
 // level이 없거나 아는 값이 아니면 기초로 본다.
 // 모르는 값을 그냥 두면 어느 그룹에도 안 들어가 단원이 화면에서 사라진다
 function groupUnitsByLevel(units) {
@@ -59,8 +66,8 @@ function showConfirm(title, message, danger = false) {
     msg.textContent = message;
     modal.appendChild(msg);
     const btns = el('div', { style: 'display:flex; gap:10px; justify-content:flex-end' });
-    btns.appendChild(el('button', { class: 'btn btn-ghost', onClick: () => { root.innerHTML = ''; resolve(false); }}, '취소'));
-    btns.appendChild(el('button', { class: danger ? 'btn btn-danger' : 'btn btn-primary', onClick: () => { root.innerHTML = ''; resolve(true); }}, '확인'));
+    btns.appendChild(el('button', { class: 'btn btn-ghost', onClick: () => { root.innerHTML = ''; resolve(false); }}, t('cancel')));
+    btns.appendChild(el('button', { class: danger ? 'btn btn-danger' : 'btn btn-primary', onClick: () => { root.innerHTML = ''; resolve(true); }}, t('ok')));
     modal.appendChild(btns);
     backdrop.appendChild(modal);
     root.appendChild(backdrop);

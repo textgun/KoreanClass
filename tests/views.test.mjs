@@ -272,9 +272,48 @@ test('단원 번호는 제목 앞 "9단원"에서 읽고, 화면에는 번호를
 });
 
 test('학생 화면에 국기 이모지와 개발 용어가 없고, 활동 설명이 이름을 되풀이하지 않는다', () => {
-  for (const f of ['js/config.js', 'js/router.js', 'js/views.js']) assert.doesNotMatch(read(f), /[\u{1F1E6}-\u{1F1FF}]/u, f);
-  for (const [key, a] of Object.entries(fn('ACTIVITIES'))) {
-    assert.doesNotMatch(a.name, /SVG/, key);
-    assert.ok(!a.desc.replace(/\s/g, '').includes(a.name.replace(/\s/g, '')), key);
+  for (const f of ['js/config.js', 'js/i18n.js', 'js/router.js', 'js/views.js']) assert.doesNotMatch(read(f), /[\u{1F1E6}-\u{1F1FF}]/u, f);
+  for (const [lang, s] of Object.entries(fn('STRINGS'))) {
+    for (const act of Object.keys(fn('ACTIVITIES'))) {
+      const name = s['act_' + act], desc = s['actDesc_' + act];
+      assert.doesNotMatch(name, /SVG/, lang + ' ' + act);
+      const plain = (x) => x.toLowerCase().replace(/\s/g, '');
+      assert.ok(!plain(desc).includes(plain(name)), lang + ' ' + act);
+    }
+  }
+  assert.doesNotMatch(fn('ACTIVITIES').linematch.name, /SVG/);
+});
+
+test('모든 언어에 영어와 같은 문구가 다 있고, {자리}도 같다', () => {
+  const S = fn('STRINGS');
+  const slots = (x) => (x.match(/\{\w+\}/g) || []).sort().join();
+  assert.deepEqual([...Object.keys(S)].sort(), [...fn('LANGS').map(l => l.code)].sort());
+  for (const [lang, s] of Object.entries(S)) {
+    assert.deepEqual([...Object.keys(s)].sort(), [...Object.keys(S.en)].sort(), lang);
+    for (const k of Object.keys(S.en)) {
+      assert.equal(slots(s[k]), slots(S.en[k]), lang + ' ' + k);
+      assert.doesNotMatch(s[k], /[가-힣]/, lang + ' ' + k);
+    }
+  }
+});
+
+test('화면 문구는 고른 언어로, 없으면 영어로 나오고 {자리}에 값이 들어간다', () => {
+  const { get } = loadApp();
+  get('state').language = 'vi';
+  assert.equal(get('t')('unitNumber', { n: 9 }), 'Bài 9');
+  get('STRINGS').vi.unitNumber = undefined;
+  assert.equal(get('t')('unitNumber', { n: 9 }), 'Unit 9');
+  assert.equal(get('t')('없는키'), '없는키');
+});
+
+test('학생 화면 코드에 한국어로 박힌 화면 문구가 남아 있지 않다', () => {
+  // 주석, 개발자용 console 기록과 콘솔로만 가는 오류, 브랜드 이름(말이음·ㅁ), 과거형을 찾는 글자(었·았·였), 제목의 '9단원'을 읽는 정규식은 빼고 본다
+  for (const f of ['js/utils.js', 'js/storage.js', 'js/router.js', 'js/views.js']) {
+    read(f).split('\n').forEach((line, i) => {
+      if (/console\.(warn|error|log)\(|throw new Error\(/.test(line)) return;
+      const code = line.replace(/^\s*\/\/.*$/, '').replace(/\s\/\/\s.*$/, '').replace(/^\s*\/?\*.*$/, '');
+      const left = code.replace(/'말이음'|'ㅁ'|\['었', '았', '였'\]|\(\?:단원\|단\)/g, '');
+      assert.doesNotMatch(left, /[가-힣]/, `${f}:${i + 1} ${line.trim()}`);
+    });
   }
 });

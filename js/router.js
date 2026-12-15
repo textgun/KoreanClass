@@ -34,24 +34,25 @@ function render() {
 
 function renderTopbar() {
   const bar = el('div', { class: 'topbar' });
-  bar.appendChild(el('div', { class: 'logo' }, [el('span', { class: 'brand-icon', 'aria-hidden': 'true' }, 'ㅁ'), '말이음', el('span', { class: 'brand-sub' }, '한국어 수업')]));
+  bar.appendChild(el('div', { class: 'logo' }, [el('span', { class: 'brand-icon', 'aria-hidden': 'true' }, 'ㅁ'), '말이음', el('span', { class: 'brand-sub' }, t('brandSub'))]));
   const statsRow = el('div', { class: 'stats-row' });
 
-  if (state.currentStudent) {
-    // 단원 화면에는 "← 단원 목록"이 있어 홈 버튼을 또 두지 않는다
-    if (state.view !== 'student' && state.view !== 'student-unit') {
-      statsRow.appendChild(el('button', { class: 'btn btn-ghost btn-sm', onClick: goStudentHome, title: '단원 목록' }, [
-        el('i', { 'data-lucide': 'home', style: 'width:16px; height:16px; display:block;' })
-      ]));
-    }
-    const lang = getLangInfo();
-    // 국기 이모지는 윈도우에서 'US' 같은 글자로 보여 지구본 아이콘과 언어 코드를 쓴다
-    statsRow.appendChild(el('div', { class: 'stat-chip lang', onClick: showLangModal }, [
-      el('i', { 'data-lucide': 'globe', style: 'margin-right:4px; width:14px; height:14px; vertical-align:middle;' }),
-      lang.code.toUpperCase()
+  // 단원 화면에는 "← 단원 목록"이 있어 홈 버튼을 또 두지 않는다
+  if (state.currentStudent && state.view !== 'student' && state.view !== 'student-unit') {
+    statsRow.appendChild(el('button', { class: 'btn btn-ghost btn-sm', onClick: goStudentHome, title: t('unitList') }, [
+      el('i', { 'data-lucide': 'home', style: 'width:16px; height:16px; display:block;' })
     ]));
+  }
+  // 언어는 이름을 넣기 전에도 고를 수 있어야 이름 화면부터 자기 언어로 읽는다.
+  // 국기 이모지는 윈도우에서 'US' 같은 글자로 보여 지구본 아이콘과 언어 코드를 쓴다
+  statsRow.appendChild(el('div', { class: 'stat-chip lang', onClick: showLangModal }, [
+    el('i', { 'data-lucide': 'globe', style: 'margin-right:4px; width:14px; height:14px; vertical-align:middle;' }),
+    getLangInfo().code.toUpperCase()
+  ]));
+
+  if (state.currentStudent) {
     // 이름을 잘못 적었으면 눌러서 고친다
-    statsRow.appendChild(el('div', { class: 'stat-chip user', title: '이름 바꾸기', onClick: () => { state.view = 'name'; render(); } }, [
+    statsRow.appendChild(el('div', { class: 'stat-chip user', title: t('changeName'), onClick: () => { state.view = 'name'; render(); } }, [
       el('i', { 'data-lucide': 'user', style: 'margin-right:4px; width:14px; height:14px; vertical-align:middle;' }),
       state.currentStudent
     ]));
@@ -76,17 +77,17 @@ function goStudentHome() {
 function renderNamePage() {
   const root = el('div');
   const panel = el('div', { class: 'panel', style: 'max-width:440px; margin:40px auto 0' });
-  panel.appendChild(el('p', { class: 'eyebrow' }, 'WELCOME'));
-  panel.appendChild(el('h2', {}, '이름을 알려 주세요'));
-  panel.appendChild(el('p', { class: 'text-muted', style: 'margin-bottom:16px; line-height:1.6' }, 'What is your name? 선생님이 이 이름으로 학습 기록을 봐요.'));
+  panel.appendChild(el('p', { class: 'eyebrow' }, t('welcome')));
+  panel.appendChild(el('h2', {}, t('namePrompt')));
+  panel.appendChild(el('p', { class: 'text-muted', style: 'margin-bottom:16px; line-height:1.6' }, t('nameHelp')));
 
-  const input = el('input', { type: 'text', maxlength: String(NAME_MAX), placeholder: '이름 / Name', autocomplete: 'off' });
+  const input = el('input', { type: 'text', maxlength: String(NAME_MAX), placeholder: t('namePlaceholder'), autocomplete: 'off' });
   input.value = state.currentStudent || '';
   panel.appendChild(input);
 
   const submit = () => {
     const name = input.value.trim();
-    if (!name) { toast('이름을 입력하세요 · Enter your name', 'danger'); input.focus(); return; }
+    if (!name) { toast(t('nameRequired'), 'danger'); input.focus(); return; }
     saveName(name);
     state.view = 'student';
     render();
@@ -95,9 +96,9 @@ function renderNamePage() {
 
   const btns = el('div', { style: 'display:flex; gap:10px; margin-top:14px' });
   if (state.currentStudent) {
-    btns.appendChild(el('button', { class: 'btn btn-ghost', style: 'flex:1', onClick: () => { state.view = 'student'; render(); } }, '취소'));
+    btns.appendChild(el('button', { class: 'btn btn-ghost', style: 'flex:1', onClick: () => { state.view = 'student'; render(); } }, t('cancel')));
   }
-  btns.appendChild(el('button', { class: 'btn btn-primary', style: 'flex:1', onClick: submit }, state.currentStudent ? '저장' : '시작하기 · Start'));
+  btns.appendChild(el('button', { class: 'btn btn-primary', style: 'flex:1', onClick: submit }, state.currentStudent ? t('save') : t('start')));
   panel.appendChild(btns);
 
   root.appendChild(panel);
@@ -112,8 +113,8 @@ function showLangModal() {
   const modal = el('div', { class: 'modal' });
   const close = () => { root.innerHTML = ''; };
   modal.appendChild(el('div', { class: 'modal-head' }, [
-    el('h3', {}, '언어 선택 (Choose Language)'),
-    el('button', { class: 'modal-close', 'aria-label': '닫기', title: '닫기', onClick: close }, [
+    el('h3', {}, t('chooseLanguage')),
+    el('button', { class: 'modal-close', 'aria-label': t('close'), title: t('close'), onClick: close }, [
       el('i', { 'data-lucide': 'x', style: 'width:18px; height:18px;' })
     ])
   ]));

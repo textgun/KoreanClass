@@ -29,7 +29,7 @@ export function loadApp({ resultsUrl = '', fetch, localStorage = fakeLocalStorag
     fetch: fetch || (async () => { throw new Error('fetch가 불렸습니다'); }),
     setTimeout, clearTimeout, setInterval, clearInterval
   });
-  for (const src of [config, read('js/utils.js'), read('js/storage.js'), read('js/router.js'), read('js/views.js')]) {
+  for (const src of [config, read('js/i18n.js'), read('js/utils.js'), read('js/storage.js'), read('js/router.js'), read('js/views.js')]) {
     vm.runInContext(src, ctx);
   }
   // 최상위 const·let은 전역 객체에 붙지 않는다. 같은 컨텍스트에서 이름으로 꺼낸다

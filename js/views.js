@@ -29,7 +29,7 @@ function addXP(amount) {
   const newLevel = Math.floor(state.stats.xp / 100) + 1;
   if (newLevel > state.stats.level) {
     state.stats.level = newLevel;
-    toast(`🎉 레벨 UP! Level ${newLevel}`, 'accent');
+    toast(t('levelUp', { n: newLevel }), 'accent');
   }
 }
 // 게임 중에 얻은 XP는 모아 두었다가 결과 화면으로 갈 때 준다. 중간에 나가면 "저장되지 않습니다"대로 버린다
@@ -37,10 +37,10 @@ function earnXP(amount) { state.game.xp += amount; }
 function checkBadges(ctx) {
   const newBadges = [];
   const has = b => state.stats.badges.includes(b);
-  if (ctx.perfectScore && !has('perfect')) newBadges.push({ id: 'perfect', name: '완벽주의자' });
-  if (ctx.streak >= 10 && !has('combo10')) newBadges.push({ id: 'combo10', name: '🔥 10연속' });
-  if (state.stats.xp >= 500 && !has('xp500')) newBadges.push({ id: 'xp500', name: '⭐ XP 500' });
-  if (state.stats.level >= 5 && !has('level5')) newBadges.push({ id: 'level5', name: '🏆 Lv.5 달성' });
+  if (ctx.perfectScore && !has('perfect')) newBadges.push({ id: 'perfect', name: t('badge_perfect') });
+  if (ctx.streak >= 10 && !has('combo10')) newBadges.push({ id: 'combo10', name: t('badge_combo10') });
+  if (state.stats.xp >= 500 && !has('xp500')) newBadges.push({ id: 'xp500', name: t('badge_xp500') });
+  if (state.stats.level >= 5 && !has('level5')) newBadges.push({ id: 'level5', name: t('badge_level5') });
   newBadges.forEach(b => state.stats.badges.push(b.id));
   return newBadges;
 }
@@ -57,23 +57,23 @@ function renderStudent() {
 
   const lang = getLangInfo();
   const head = el('div', { class: 'page-head' });
-  head.appendChild(el('p', { class: 'eyebrow' }, 'CHOOSE A UNIT'));
-  head.appendChild(el('h1', {}, [`${state.currentStudent}님, 오늘은 `, el('span', { class: 'underline' }, '어떤 단원'), '을 배울까요?']));
-  head.appendChild(el('p', { class: 'text-muted' }, `현재 언어: ${lang.name} · 변경하려면 상단 ${lang.code.toUpperCase()} 버튼 클릭`));
+  head.appendChild(el('p', { class: 'eyebrow' }, t('chooseUnit')));
+  head.appendChild(el('h1', {}, [t('greeting', { name: state.currentStudent }) + ' ', el('span', { class: 'underline' }, t('whichUnit'))]));
+  head.appendChild(el('p', { class: 'text-muted' }, t('currentLang', { lang: lang.name, code: lang.code.toUpperCase() })));
   root.appendChild(head);
 
   const panel = el('div', { class: 'panel' });
   const visibleUnits = allUnits();
   if (visibleUnits.length === 0) {
     panel.appendChild(el('p', { class: 'text-muted', style: 'text-align:center; padding:20px' },
-      state.unitsLoading ? '단원을 불러오는 중이에요…' : '아직 단원이 없습니다. 선생님이 단원을 올리면 여기에 보여요.'));
+      state.unitsLoading ? t('loadingUnits') : t('noUnits')));
   } else {
     // 난이도별로 묶어 보여준다. 번호는 난이도 안에서 다시 1부터 센다
     groupUnitsByLevel(visibleUnits).forEach((g, gi) => {
       const levelHead = el('div', { class: 'level-head', style: gi === 0 ? 'margin-top:0' : '' });
       levelHead.appendChild(el('span', { class: 'level-pill', style: `color:${g.level.color}; background:${g.level.color}14; border-color:${g.level.color}55` }, [
         el('i', { 'data-lucide': g.level.icon, style: `width:16px; height:16px; color:${g.level.color};` }),
-        g.level.name
+        t('level_' + g.level.code)
       ]));
       levelHead.appendChild(el('div', { style: `flex:1; height:1px; background:${g.level.color}33` }));
       panel.appendChild(levelHead);
@@ -85,7 +85,7 @@ function renderStudent() {
         const parts = splitUnitTitle(u.title);
         tile.appendChild(el('div', { class: 'num', style: `color:${g.level.color}; background:${g.level.color}1a` }, String(parts.num ?? i + 1)));
         tile.appendChild(el('div', { class: 'title' }, parts.name));
-        tile.appendChild(el('div', { class: 'progress' }, `${u.vocabulary.length} 단어 · ${u.grammar.length} 문법 · ${(u.quizzes || []).length} 퀴즈`));
+        tile.appendChild(el('div', { class: 'progress' }, t('unitCounts', { v: u.vocabulary.length, g: u.grammar.length, q: (u.quizzes || []).length })));
         // 학생 진도. 최고 점수가 있는 활동 수로 센다
         const p = calcUnitProgress(state.stats.bestScores, u);
         if (p) {
@@ -94,7 +94,7 @@ function renderStudent() {
             el('div', { class: 'unit-progress-track' }, [
               el('div', { class: 'unit-progress-fill', style: `width:${p.pct}%; background:${g.level.color}` })
             ]),
-            el('span', { class: 'unit-progress-text' }, complete ? '모두 완료' : `활동 ${p.done}/${p.total}`)
+            el('span', { class: 'unit-progress-text' }, complete ? t('allDone') : t('activitiesDone', { done: p.done, total: p.total }))
           ]));
         }
         tile.appendChild(el('span', { class: 'tile-arrow', 'aria-hidden': 'true' }, '→'));
@@ -110,11 +110,11 @@ function renderStudent() {
 // 단원 파일을 못 읽었을 때 이유를 화면에 붙여 둔다. 그냥 두면 '단원이 없다'로만 보인다
 function renderLoadErrorBanner() {
   const box = el('div', { class: 'panel', style: 'border-left:4px solid var(--danger); background:var(--red-soft)' });
-  const t = el('h3', { style: 'color:var(--red); display:flex; align-items:center; gap:8px; margin:0 0 8px' });
-  t.appendChild(el('i', { 'data-lucide': 'alert-triangle', style: 'width:18px; height:18px; color:var(--red);' }));
-  t.appendChild(document.createTextNode('단원을 불러오지 못했습니다'));
-  box.appendChild(t);
-  box.appendChild(el('p', { style: 'color:var(--red); font-size:0.9rem; line-height:1.6; margin:0' }, state.loadError));
+  const heading = el('h3', { style: 'color:var(--red); display:flex; align-items:center; gap:8px; margin:0 0 8px' });
+  heading.appendChild(el('i', { 'data-lucide': 'alert-triangle', style: 'width:18px; height:18px; color:var(--red);' }));
+  heading.appendChild(document.createTextNode(t('loadErrorTitle')));
+  box.appendChild(heading);
+  box.appendChild(el('p', { style: 'color:var(--red); font-size:0.9rem; line-height:1.6; margin:0' }, t(state.loadError)));
   return box;
 }
 
@@ -125,12 +125,12 @@ function renderStudentUnit() {
   const root = el('div');
 
   const head = el('div', { class: 'page-head' });
-  head.appendChild(el('button', { class: 'back-btn', onClick: () => { state.view = 'student'; render(); }}, '← 단원 목록'));
+  head.appendChild(el('button', { class: 'back-btn', onClick: () => { state.view = 'student'; render(); }}, t('backToUnits')));
   const parts = splitUnitTitle(unit.title);
-  head.appendChild(el('p', { class: 'eyebrow', style: 'margin-top:14px' }, parts.num != null ? `${parts.num}단원` : 'TODAY’S UNIT'));
+  head.appendChild(el('p', { class: 'eyebrow', style: 'margin-top:14px' }, parts.num != null ? t('unitNumber', { n: parts.num }) : t('todaysUnit')));
   head.appendChild(el('h1', {}, parts.name));
   const descEl = el('p', { class: 'text-muted' });
-  descEl.appendChild(document.createTextNode('활동을 선택하세요. 게임마다 최고 점수가 기록됩니다 '));
+  descEl.appendChild(document.createTextNode(t('unitDesc') + ' '));
   descEl.appendChild(el('i', { 'data-lucide': 'trophy', style: 'width:15px; height:15px; color:var(--gold);' }));
   head.appendChild(descEl);
   root.appendChild(head);
@@ -141,13 +141,13 @@ function renderStudentUnit() {
     const grPanel = el('details', { class: 'panel student-grammar-panel' });
     grPanel.appendChild(el('summary', {}, [
       el('div', {}, [
-        el('p', { class: 'eyebrow' }, 'GRAMMAR NOTE'),
-        el('h3', {}, '오늘의 문법'),
+        el('p', { class: 'eyebrow' }, t('grammarNote')),
+        el('h3', {}, t('todaysGrammar')),
         el('div', { class: 'grammar-chips' }, unit.grammar.map(g => el('span', { class: 'grammar-chip' }, g.pattern)))
       ]),
       el('span', { class: 'grammar-toggle' }, [
-        el('span', { class: 'when-closed' }, '설명 보기'),
-        el('span', { class: 'when-open' }, '접기'),
+        el('span', { class: 'when-closed' }, t('showExplanation')),
+        el('span', { class: 'when-open' }, t('hide')),
         el('i', { 'data-lucide': 'chevron-down', style: 'width:16px; height:16px; color:currentColor;' })
       ])
     ]));
@@ -174,14 +174,14 @@ function renderStudentUnit() {
   }
 
   const panel = el('div', { class: 'panel' });
-  panel.appendChild(el('p', { class: 'eyebrow' }, 'LET’S PLAY'));
+  panel.appendChild(el('p', { class: 'eyebrow' }, t('letsPlay')));
   const section = (icon, title) => el('h3', { class: 'activity-section' }, [
     el('i', { 'data-lucide': icon, style: 'width:18px; height:18px; color:var(--primary);' }), title
   ]);
 
   // 보여 줄 활동은 진도 계산과 같은 목록(getUnitActivities)에서 꺼낸다
   const acts = getUnitActivities(unit);
-  [['vocab', 'book', '어휘'], ['grammar', 'book-open', '문법'], ['pdfquiz', 'file-text', '학습지 퀴즈']].forEach(([type, icon, title]) => {
+  [['vocab', 'book', t('secVocab')], ['grammar', 'book-open', t('secGrammar')], ['pdfquiz', 'file-text', t('secWorksheet')]].forEach(([type, icon, title]) => {
     const list = acts.filter(act => ACTIVITIES[act].type === type);
     if (list.length === 0) return;
     panel.appendChild(section(icon, title));
@@ -200,9 +200,9 @@ function makeActivityTile(act, unitId, cls) {
   const best = getBestScore(unitId, act);
   return el('div', { class: `activity-tile ${cls}`, onClick: () => startActivity(act) }, [
     el('span', { class: 'act-icon' }, [el('i', { 'data-lucide': a.icon })]),
-    el('div', { class: 'name' }, a.name),
-    el('div', { class: 'act-desc' }, a.desc),
-    best > 0 ? el('div', { class: 'best' }, `최고 ${best}점`) : null
+    el('div', { class: 'name' }, t('act_' + act)),
+    el('div', { class: 'act-desc' }, t('actDesc_' + act)),
+    best > 0 ? el('div', { class: 'best' }, t('bestScore', { n: best })) : null
   ]);
 }
 
@@ -356,8 +356,8 @@ function generateOXQuestions(unit) {
 function renderStudentActivity() {
   const root = el('div');
   const gh = el('div', { class: 'game-header' });
-  gh.appendChild(el('button', { class: 'back-btn', onClick: exitGame }, '✕ 종료'));
-  gh.appendChild(el('span', { class: 'game-title' }, ACTIVITIES[state.currentActivity].name));
+  gh.appendChild(el('button', { class: 'back-btn', onClick: exitGame }, t('quit')));
+  gh.appendChild(el('span', { class: 'game-title' }, t('act_' + state.currentActivity)));
   const progress = el('div', { class: 'game-progress' });
   progress.appendChild(el('div', { class: 'game-progress-bar', style: `width:${gameProgressPct(state.game)}%` }));
   gh.appendChild(progress);
@@ -379,7 +379,7 @@ function renderStudentActivity() {
 }
 
 function gameProgressPct(g) { return g.total ? Math.min(100, (g.index / g.total) * 100) : 0; }
-function gameInfoText(g) { return `${g.index}/${g.total} · ${g.score}점`; }
+function gameInfoText(g) { return t('progressScore', { i: g.index, total: g.total, score: g.score }); }
 
 // 선잇기는 화면을 다시 그리면 그어 둔 선이 사라져서, 게임 바의 진행 막대와 점수만 고친다
 function refreshGameHeader() {
@@ -394,7 +394,7 @@ async function exitGame() {
   const g = state.game;
   if (!g || g.confirmingExit) return;
   g.confirmingExit = true;
-  const ok = await showConfirm('게임 종료', '정말 종료하시겠습니까?\n\n진행 상황은 저장되지 않습니다.', true);
+  const ok = await showConfirm(t('quitTitle'), t('quitMsg'), true);
   g.confirmingExit = false;
   if (!ok || state.game !== g || g.finished) return;
   clearInterval(g.timerInt);
@@ -430,17 +430,17 @@ function renderFlashcardGame() {
   
   const flipBtn = el('button', { class: 'btn btn-primary', style: 'display:inline-flex; align-items:center; justify-content:center; gap:6px', onClick: () => { g.flipped = !g.flipped; render(); } });
   flipBtn.appendChild(el('i', { 'data-lucide': 'refresh-cw', style: 'width:15px; height:15px; color:#fff;' }));
-  flipBtn.appendChild(document.createTextNode('뒤집기'));
+  flipBtn.appendChild(document.createTextNode(t('flip')));
   ctrl.appendChild(flipBtn);
   
   const wrongBtn = el('button', { class: 'btn btn-danger', style: 'display:inline-flex; align-items:center; justify-content:center; gap:6px', onClick: () => { g.wrong++; g.combo = 0; nextFC(); } });
   wrongBtn.appendChild(el('i', { 'data-lucide': 'x', style: 'width:15px; height:15px; color:#fff;' }));
-  wrongBtn.appendChild(document.createTextNode('몰라요'));
+  wrongBtn.appendChild(document.createTextNode(t('dontKnow')));
   ctrl.appendChild(wrongBtn);
   
   const rightBtn = el('button', { class: 'btn btn-success', style: 'display:inline-flex; align-items:center; justify-content:center; gap:6px', onClick: () => { g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.score += 10 + g.combo * 2; earnXP(5); state.stats.streak++; nextFC(); } });
   rightBtn.appendChild(el('i', { 'data-lucide': 'check', style: 'width:15px; height:15px; color:#fff;' }));
-  rightBtn.appendChild(document.createTextNode('알아요'));
+  rightBtn.appendChild(document.createTextNode(t('know')));
   ctrl.appendChild(rightBtn);
   
   root.appendChild(ctrl);
@@ -502,10 +502,10 @@ function answerQuiz(selected, q) {
     const points = 10 + Math.round(g.timeLeft * 2) + g.combo * 3;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
     earnXP(10); state.stats.streak++;
-    toast(`+${points}점`, 'success');
+    toast(t('plusPoints', { n: points }), 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
-    toast('아쉬워요', 'danger');
+    toast(t('missed'), 'danger');
   }
   setTimeout(() => {
     if (state.game !== g) return;
@@ -544,7 +544,7 @@ function renderMatchingGame() {
     grid.appendChild(tile);
   });
   root.appendChild(grid);
-  root.appendChild(el('p', { class: 'text-muted', style: 'text-align:center; margin-top:14px' }, `${g.matched.size}/${g.pairs.length} 쌍 완료`));
+  root.appendChild(el('p', { class: 'text-muted', style: 'text-align:center; margin-top:14px' }, t('pairsDone', { done: g.matched.size, total: g.pairs.length })));
   return root;
 }
 function selectMatchCard(c) {
@@ -561,7 +561,7 @@ function selectMatchCard(c) {
       g.score += points; g.combo++; g.correct++; g.maxCombo = Math.max(g.maxCombo, g.combo);
       earnXP(15); state.stats.streak++;
       g.selected = [];
-      toast(`매칭! +${points}`, 'success');
+      toast(t('matched', { n: points }), 'success');
       if (g.matched.size === g.pairs.length) { setTimeout(showResult, 600); return; }
       render();
     } else {
@@ -579,7 +579,7 @@ let koreanVoiceWarned = false;
 function warnNoKoreanVoice() {
   if (koreanVoiceWarned) return;
   koreanVoiceWarned = true;
-  toast('이 기기에서는 한국어 발음을 들을 수 없어요', 'danger');
+  toast(t('noKoreanVoice'), 'danger');
 }
 function speakKorean(word) {
   const synth = window.speechSynthesis;
@@ -668,7 +668,7 @@ function renderLineMatchGame() {
   }, 50);
 
   root.appendChild(el('p', { class: 'text-muted', id: 'lm-progress', style: 'text-align:center;margin-top:12px' },
-    `${g.connections.length}/${g.total} 완료`));
+    t('doneCount', { done: g.connections.length, total: g.total })));
   return root;
 }
 
@@ -690,14 +690,14 @@ function tryLineMatch(g) {
     earnXP(15); state.stats.streak++;
     const vocab = g.vocab.find(v => v.word === g.selectedLeft.id);
     if (vocab) speakKorean(vocab.word);
-    toast(`연결! +${points}`, 'success');
+    toast(t('connected', { n: points }), 'success');
     if (g.connections.length === g.total) { setTimeout(showResult, 700); return; }
   } else {
     // 오답
     lEl.classList.add('lm-wrong'); rEl.classList.add('lm-wrong');
     const tmpLine = drawSVGLine(lEl, rEl, false);
     g.wrong++; g.combo = 0; state.stats.streak = 0;
-    toast('틀렸습니다!', 'danger');
+    toast(t('notMatch'), 'danger');
     setTimeout(() => {
       lEl.classList.remove('lm-wrong', 'lm-selected-left');
       rEl.classList.remove('lm-wrong', 'lm-selected-right');
@@ -706,7 +706,7 @@ function tryLineMatch(g) {
   }
   g.selectedLeft = null; g.selectedRight = null;
   const prog = $('#lm-progress');
-  if (prog) prog.textContent = `${g.connections.length}/${g.total} 완료`;
+  if (prog) prog.textContent = t('doneCount', { done: g.connections.length, total: g.total });
   refreshGameHeader();
   if (window.lucide) window.lucide.createIcons();
 }
@@ -747,9 +747,9 @@ function renderDictationGame() {
 
   // 발음 버튼
   const audioBox = el('div', { class: 'quiz-question' });
-  const speakBtn = el('button', { class: 'btn btn-primary btn-lg speak-btn', onClick: () => speakKorean(card.word) }, '🔊 발음 듣기');
+  const speakBtn = el('button', { class: 'btn btn-primary btn-lg speak-btn', onClick: () => speakKorean(card.word) }, t('listen'));
   audioBox.appendChild(speakBtn);
-  audioBox.appendChild(el('p', { class: 'quiz-prompt' }, '발음을 듣고 한국어를 받아 적으세요'));
+  audioBox.appendChild(el('p', { class: 'quiz-prompt' }, t('dictationPrompt')));
 
   // 뜻 힌트
   const hint = getTranslation(card.translations);
@@ -758,7 +758,7 @@ function renderDictationGame() {
 
   // 입력창
   const inputRow = el('div', { style: 'display:flex; gap:8px' });
-  const inputEl = el('input', { type: 'text', id: 'dictation-input', placeholder: '한국어로 입력하세요', style: 'flex:1; font-size:1.1rem; padding:12px 14px; border:2px solid var(--line-strong); border-radius:var(--radius-md); font-family:inherit' });
+  const inputEl = el('input', { type: 'text', id: 'dictation-input', placeholder: t('typeKorean'), style: 'flex:1; font-size:1.1rem; padding:12px 14px; border:2px solid var(--line-strong); border-radius:var(--radius-md); font-family:inherit' });
   inputEl.autocomplete = 'off';
   // 제출한 답은 채점 뒤에도 입력칸에 남겨 정답과 견줘 볼 수 있게 한다
   inputEl.value = g.answer || '';
@@ -768,7 +768,7 @@ function renderDictationGame() {
     inputEl.disabled = true;
   }
 
-  const submitBtn = el('button', { class: 'btn btn-primary', style: 'padding:12px 18px; font-size:1rem', onClick: () => checkDictation(g, card, inputEl) }, '제출');
+  const submitBtn = el('button', { class: 'btn btn-primary', style: 'padding:12px 18px; font-size:1rem', onClick: () => checkDictation(g, card, inputEl) }, t('submit'));
   inputRow.append(inputEl, submitBtn);
   root.appendChild(inputRow);
 
@@ -777,12 +777,12 @@ function renderDictationGame() {
   // 정답/오답 후 다음 버튼
   if (g.revealed) {
     const ans = el('div', { style: `margin-top:14px; padding:12px; border-radius:10px; background:${g.lastCorrect ? 'var(--green-soft)' : 'var(--red-soft)'}; text-align:center; font-weight:600` },
-      g.lastCorrect ? '✅ 정답!' : `❌ 정답: ${card.word}`);
+      g.lastCorrect ? t('correctMark') : t('answerWas', { a: card.word }));
     root.appendChild(ans);
     const nextBtn = el('button', { class: 'btn btn-primary btn-block', style: 'margin-top:12px', onClick: () => {
       g.index++; g.revealed = false; g.answer = '';
       if (g.index >= g.total) showResult(); else render();
-    }}, '다음 →');
+    }}, t('next'));
     root.appendChild(nextBtn);
   }
 
@@ -795,19 +795,20 @@ function renderDictationGame() {
 function checkDictation(g, card, inputEl) {
   if (g.revealed) return;
   const userText = (inputEl.value || '').trim();
-  if (!userText) { toast('답을 입력하세요', 'danger'); return; }
+  if (!userText) { toast(t('enterAnswer'), 'danger'); return; }
   const sanitize = t => t.replace(/[.,?!]/g, '').replace(/\s/g, '');
   const correct = sanitize(userText) === sanitize(card.word);
   g.answer = userText;
   g.revealed = true;
   g.lastCorrect = correct;
   if (correct) {
-    g.score += 20 + g.combo * 3; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.correct++;
+    const points = 20 + g.combo * 3;
+    g.score += points; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.correct++;
     earnXP(12); state.stats.streak++;
-    toast(`정답! +${20 + g.combo * 3}`, 'success');
+    toast(t('correctPlus', { n: points }), 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
-    toast(`오답 — 정답: ${card.word}`, 'danger');
+    toast(t('wrongAnswer', { a: card.word }), 'danger');
   }
   render();
 }
@@ -847,10 +848,10 @@ function answerFillBlank(selected, q) {
     const points = 15 + g.combo * 3;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
     earnXP(12); state.stats.streak++;
-    toast(`정답! +${points}`, 'success');
+    toast(t('correctPlus', { n: points }), 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
-    toast(`오답: ${q.answer}`, 'danger');
+    toast(t('wrongAnswer', { a: q.answer }), 'danger');
   }
   setTimeout(() => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1500);
 }
@@ -865,7 +866,7 @@ function renderSentenceOrderGame() {
   root.appendChild(el('p', { class: 'quiz-hint so-hint' }, '💡 ' + getTranslation(q.example)));
 
   const target = el('div', { class: 'so-target' });
-  if (g.placed.length === 0) target.appendChild(el('span', { class: 'text-muted' }, '아래 단어를 순서대로 클릭하세요'));
+  if (g.placed.length === 0) target.appendChild(el('span', { class: 'text-muted' }, t('soInstruction')));
   g.placed.forEach((p, i) => target.appendChild(el('div', { class: 'so-word', onClick: () => { if (g.answering) return; g.placed.splice(i, 1); render(); }}, p.w)));
   root.appendChild(target);
 
@@ -878,7 +879,7 @@ function renderSentenceOrderGame() {
   
   const submitBtn = el('button', { class: 'btn btn-primary btn-block btn-lg', style: 'margin-top:14px; display:flex; align-items:center; justify-content:center; gap:6px;', onClick: () => submitSO(q) });
   submitBtn.appendChild(el('i', { 'data-lucide': 'check', style: 'width:18px; height:18px; color:#fff;' }));
-  submitBtn.appendChild(document.createTextNode('제출'));
+  submitBtn.appendChild(document.createTextNode(t('submit')));
   root.appendChild(submitBtn);
   
   return root;
@@ -898,10 +899,10 @@ function submitSO(q = state.game?.questions[state.game.index]) {
     const points = 25 + g.combo * 5;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
     earnXP(18); state.stats.streak++;
-    toast(`완벽! +${points}`, 'success');
+    toast(t('perfectPlus', { n: points }), 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
-    toast(`오답: ${q.original}`, 'danger');
+    toast(t('wrongAnswer', { a: q.original }), 'danger');
   }
   setTimeout(() => { if (state.game !== g) return; g.answering = false; g.index++; g.initialized = false; if (g.index >= g.total) showResult(); else render(); }, 1800);
 }
@@ -914,7 +915,7 @@ function renderOXGame() {
   const root = el('div');
   const box = el('div', { class: 'ox-sentence' });
   box.appendChild(el('div', {}, q.sentence));
-  box.appendChild(el('div', { class: 'text-muted', style: 'margin-top:10px; font-size:0.95rem' }, `힌트: ${getTranslation(q.example)}`));
+  box.appendChild(el('div', { class: 'text-muted', style: 'margin-top:10px; font-size:0.95rem' }, t('hint', { h: getTranslation(q.example) })));
   root.appendChild(box);
   
   const btns = el('div', { class: 'ox-buttons', id: 'oxbtns' });
@@ -949,10 +950,10 @@ function answerOX(userAns, q) {
     const points = 12 + g.combo * 3;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
     earnXP(8); state.stats.streak++;
-    toast(`정답! +${points}`, 'success');
+    toast(t('correctPlus', { n: points }), 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
-    toast(q.correct ? '정답은 O입니다!' : '정답은 X입니다!', 'danger');
+    toast(q.correct ? t('answerO') : t('answerX'), 'danger');
   }
   setTimeout(() => { if (state.game !== g) return; g.answering = false; g.index++; if (g.index >= g.total) showResult(); else render(); }, 1300);
 }
@@ -994,10 +995,10 @@ function answerPdfQuiz(idx, q) {
     const points = 20 + g.combo * 4;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
     earnXP(15); state.stats.streak++;
-    toast(`정답! +${points}`, 'success');
+    toast(t('correctPlus', { n: points }), 'success');
   } else {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
-    toast(`오답: ${q.options[q.correct]}`, 'danger');
+    toast(t('wrongAnswer', { a: q.options[q.correct] }), 'danger');
   }
   setTimeout(() => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1700);
 }
@@ -1027,7 +1028,7 @@ function renderStudentResult() {
   const root = el('div');
   const card = el('div', { class: 'result-card' });
   
-  card.appendChild(el('p', { class: 'eyebrow', style: 'justify-content:center' }, 'YOUR RESULT'));
+  card.appendChild(el('p', { class: 'eyebrow', style: 'justify-content:center' }, t('yourResult')));
   const iconWrapper = el('div', { class: 'result-icon' });
   let iconName = 'frown';
   let iconColor = 'var(--muted)';
@@ -1038,9 +1039,9 @@ function renderStudentResult() {
   iconWrapper.appendChild(el('i', { 'data-lucide': iconName, style: `width:64px; height:64px; color:${iconColor};` }));
   card.appendChild(iconWrapper);
 
-  const title = g.finalStars >= 3 ? '완벽해요!' : g.finalStars >= 2 ? '잘했어요!' : g.finalStars >= 1 ? '좋아요!' : '다시 도전!';
+  const title = t('res' + Math.min(3, g.finalStars));
   card.appendChild(el('div', { class: 'title' }, [el('span', { class: 'underline' }, title)]));
-  card.appendChild(el('div', { class: 'text-muted' }, `${ACTIVITIES[g.activity].name} 완료`));
+  card.appendChild(el('div', { class: 'text-muted' }, t('activityDone', { name: t('act_' + g.activity) })));
 
   const stars = el('div', { class: 'stars', style: 'display:flex; justify-content:center; gap:8px; margin: 14px 0;' });
   for (let i = 0; i < 3; i++) {
@@ -1054,7 +1055,7 @@ function renderStudentResult() {
   card.appendChild(stars);
 
   const stats = el('div', { class: 'result-stats' });
-  [['점수', g.score], ['정답률', g.finalPercent + '%'], ['최고 콤보', g.maxCombo + 'x']].forEach(([l, v]) => {
+  [[t('score'), g.score], [t('accuracy'), g.finalPercent + '%'], [t('maxCombo'), g.maxCombo + 'x']].forEach(([l, v]) => {
     const s = el('div', { class: 'result-stat' });
     s.innerHTML = `<div class="val">${v}</div><div class="lbl">${l}</div>`;
     stats.appendChild(s);
@@ -1072,12 +1073,12 @@ function renderStudentResult() {
   
   const toUnitBtn = el('button', { class: 'btn btn-ghost', style: 'flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px', onClick: () => { state.view = 'student-unit'; render(); } });
   toUnitBtn.appendChild(el('i', { 'data-lucide': 'book', style: 'width:15px; height:15px;' }));
-  toUnitBtn.appendChild(document.createTextNode('단원으로'));
+  toUnitBtn.appendChild(document.createTextNode(t('toUnit')));
   actions.appendChild(toUnitBtn);
   
   const retryBtn = el('button', { class: 'btn btn-primary', style: 'flex:1; display:inline-flex; align-items:center; justify-content:center; gap:6px', onClick: () => startActivity(g.activity) });
   retryBtn.appendChild(el('i', { 'data-lucide': 'refresh-cw', style: 'width:15px; height:15px; color:#fff;' }));
-  retryBtn.appendChild(document.createTextNode('다시'));
+  retryBtn.appendChild(document.createTextNode(t('retry')));
   actions.appendChild(retryBtn);
   
   card.appendChild(actions);
