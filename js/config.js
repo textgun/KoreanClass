@@ -16,8 +16,9 @@ const LANGS = [
   { code: 'hi', name: 'हिन्दी' }
 ];
 
-// 단원 난이도 4단계. 단원 목록을 이 순서대로 묶어 보여 준다. 화면 이름은 i18n.js의 level_코드
+// 고정 입문 과정과 단원 난이도 4단계. 단원 목록을 이 순서대로 묶어 보여 준다. 화면 이름은 i18n.js의 level_코드
 const LEVELS = [
+  { code: 'intro', icon: 'book-open', color: '#91551e' },
   { code: 'basic',        icon: 'sprout',      color: '#326852' },
   { code: 'intermediate', icon: 'trending-up', color: '#47739e' },
   { code: 'advanced',     icon: 'flame',       color: '#ad5029' },
@@ -27,6 +28,9 @@ const DEFAULT_LEVEL = 'basic';
 
 // 활동. name은 결과와 함께 시트로 가서 선생님이 읽는 한국어 이름이다. 학생 화면 이름·설명은 i18n.js의 act_·actDesc_
 const ACTIVITIES = {
+  blocks: { name: '글자 조합', icon: 'blocks', type: 'intro' },
+  parts: { name: '글자 분해', icon: 'layers', type: 'intro' },
+  picture: { name: '그림 퀴즈', icon: 'image', type: 'intro' },
   flashcard: { name: '단어카드',      icon: 'copy',           type: 'vocab' },
   quiz:      { name: '4지선다 퀴즈', icon: 'help-circle',    type: 'vocab' },
   matching:  { name: '매칭 게임',    icon: 'puzzle',         type: 'vocab' },

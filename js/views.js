@@ -1,14 +1,19 @@
 // 학생 화면: 단원 목록·단원·활동 9종·결과. KoreanLearning의 views-student.js에서 옮겼다
 
 // 단원은 시트에서 받아 state.units에 둔다 (storage.js의 loadUnits)
-function allUnits() { return state.units || []; }
+function allUnits() { return [...PRIMER, ...(state.units || [])]; }
 
 // 단원 화면에 보이는 활동 목록(보이는 순서). 단원 화면과 진도 계산이 모두 이 목록을 써야 숫자가 맞는다
 function getUnitActivities(unit) {
   const acts = [];
+  if (unit.level === 'intro') {
+    acts.push('blocks', 'parts');
+    if (unit.vocabulary.length) acts.push('picture');
+  }
   if (unit.vocabulary.length > 0) {
     acts.push('flashcard');
     if (unit.vocabulary.length >= 4) acts.push('quiz', 'matching', 'linematch');
+    else if (unit.level === 'intro') acts.push('matching');
     acts.push('dictation');
   }
   if (fillBlankCandidates(unit).length) acts.push('fillblank');
@@ -77,7 +82,15 @@ function renderStudent() {
         t('level_' + g.level.code)
       ]));
       levelHead.appendChild(el('div', { style: `flex:1; height:1px; background:${g.level.color}33` }));
-      panel.appendChild(levelHead);
+      const intro = g.level.code === 'intro';
+      const section = intro ? el('details', {class:'primer-list'}) : panel;
+      if (intro) {
+        section.open = state.primerOpen ?? !state.units.length;
+        section.ontoggle = () => { if (section.isConnected) state.primerOpen = section.open; };
+        levelHead.appendChild(el('span',{class:'text-muted'}, PRIMER_NAME + ' · ' + PRIMER.length));
+        section.appendChild(el('summary',{},levelHead));
+        panel.appendChild(section);
+      } else panel.appendChild(levelHead);
 
       const grid = el('div', { class: 'unit-grid' });
       g.units.forEach((u, i) => {
@@ -86,7 +99,7 @@ function renderStudent() {
         const parts = splitUnitTitle(u.title);
         tile.appendChild(el('div', { class: 'num', style: `color:${g.level.color}; background:${g.level.color}1a` }, String(parts.num ?? i + 1)));
         tile.appendChild(el('div', { class: 'title' }, parts.name));
-        tile.appendChild(el('div', { class: 'progress' }, t('unitCounts', { v: u.vocabulary.length, g: u.grammar.length, q: (u.quizzes || []).length })));
+        tile.appendChild(el('div', { class: 'progress' }, u.level === 'intro' ? 'p. ' + u.pages : t('unitCounts', { v: u.vocabulary.length, g: u.grammar.length, q: (u.quizzes || []).length })));
         // 학생 진도. 최고 점수가 있는 활동 수로 센다
         const p = calcUnitProgress(state.stats.bestScores, u);
         if (p) {
@@ -101,7 +114,7 @@ function renderStudent() {
         tile.appendChild(el('span', { class: 'tile-arrow', 'aria-hidden': 'true' }, '→'));
         grid.appendChild(tile);
       });
-      panel.appendChild(grid);
+      section.appendChild(grid);
     });
   }
   root.appendChild(panel);
@@ -136,6 +149,7 @@ function renderStudentUnit() {
   head.appendChild(descEl);
   root.appendChild(head);
 
+  if (unit.level === 'intro') root.appendChild(primerGuide(unit));
   // 문법 설명 패널 (활동 목록보다 먼저 표시).
   // 펼쳐 두면 휴대폰에서 활동 카드가 화면 두 장 아래로 밀려나서 패턴 이름만 보이게 접어 둔다
   if (unit.grammar.length > 0) {
@@ -182,7 +196,7 @@ function renderStudentUnit() {
 
   // 보여 줄 활동은 진도 계산과 같은 목록(getUnitActivities)에서 꺼낸다
   const acts = getUnitActivities(unit);
-  [['vocab', 'book', t('secVocab')], ['grammar', 'book-open', t('secGrammar')], ['pdfquiz', 'file-text', t('secWorksheet')]].forEach(([type, icon, title]) => {
+  [['intro', 'blocks', t('level_intro')], ['vocab', 'book', t('secVocab')], ['grammar', 'book-open', t('secGrammar')], ['pdfquiz', 'file-text', t('secWorksheet')]].forEach(([type, icon, title]) => {
     const list = acts.filter(act => ACTIVITIES[act].type === type);
     if (list.length === 0) return;
     panel.appendChild(section(icon, title));
@@ -223,7 +237,10 @@ function initGame(activity) {
   state.game = { activity, unit, score: 0, combo: 0, maxCombo: 0, correct: 0, wrong: 0, index: 0, total: 0, xp: 0 };
   const g = state.game;
 
-  if (activity === 'flashcard') {
+  if (ACTIVITIES[activity].type === 'intro') {
+    g.questions = primerQuestions(unit, activity);
+    g.total = g.questions.length;
+  } else if (activity === 'flashcard') {
     g.cards = shuffle(unit.vocabulary);
     g.total = g.cards.length;
     g.flipped = false;
@@ -383,6 +400,7 @@ function renderStudentActivity() {
   root.appendChild(gh);
 
   const map = {
+    blocks: renderPrimerGame, parts: renderPrimerGame, picture: renderPrimerGame,
     flashcard: renderFlashcardGame, quiz: renderQuizGame, matching: renderMatchingGame,
     linematch: renderLineMatchGame, dictation: renderDictationGame,
     fillblank: renderFillBlankGame, sentorder: renderSentenceOrderGame, oxquiz: renderOXGame,
@@ -444,7 +462,7 @@ function renderFlashcardGame() {
   const area = el('div', { class: 'fc-area' + (g.flipped ? ' flipped' : '') });
   const inner = el('div', { class: 'fc-inner' });
   const front = el('div', { class: 'fc-face' });
-  front.appendChild(el('div', { class: 'fc-emoji' }, card.emoji));
+  front.appendChild(card.image ? primerImage(card) : el('div', { class: 'fc-emoji' }, card.emoji));
   front.appendChild(el('div', { class: 'fc-word' }, card.word));
   front.appendChild(el('div', { class: 'fc-roman' }, card.romanization || ''));
   
@@ -493,7 +511,7 @@ function renderQuizGame() {
   root.appendChild(tbar);
 
   const qbox = el('div', { class: 'quiz-question' });
-  qbox.appendChild(el('div', { class: 'quiz-emoji' }, q.target.emoji));
+  qbox.appendChild(q.target.image ? primerImage(q.target) : el('div', { class: 'quiz-emoji' }, q.target.emoji));
   qbox.appendChild(el('div', { class: 'quiz-word' }, q.target.word));
   qbox.appendChild(el('div', { class: 'quiz-prompt' }, q.target.romanization || ''));
   root.appendChild(qbox);
@@ -552,7 +570,7 @@ function renderMatchingGame() {
     const cards = [];
     g.pairs.forEach((v, i) => {
       cards.push({ id: 'ko_' + i, pair: i, text: v.word, type: 'ko', emoji: v.emoji });
-      cards.push({ id: 'tr_' + i, pair: i, text: getTranslation(v.translations), type: 'tr' });
+      cards.push({ id: 'tr_' + i, pair: i, text: getTranslation(v.translations), type: 'tr', image: v.image });
     });
     g.cards = shuffle(cards);
   }
@@ -563,7 +581,9 @@ function renderMatchingGame() {
     const cls = 'match-card' + (isMatched ? ' matched' : '') + (isSelected ? ' selected' : '');
     const tile = el('div', { class: cls, onClick: () => selectMatchCard(c) });
     // 교재 문자열은 텍스트 노드로만 넣는다. innerHTML에 넣으면 저장된 단원에 섞인 HTML이 실행된다
-    if (c.type === 'ko') {
+    if (c.image) {
+      tile.appendChild(primerImage(c, c.text));
+    } else if (c.type === 'ko') {
       tile.appendChild(el('div', {}, [
         el('div', { style: 'font-size:1.4rem' }, c.emoji || ''),
         el('div', { style: 'margin-top:4px' }, c.text)
@@ -782,6 +802,7 @@ function renderDictationGame() {
   audioBox.appendChild(el('p', { class: 'quiz-prompt' }, t('dictationPrompt')));
 
   // 뜻 힌트
+  if (card.image) audioBox.appendChild(primerImage(card));
   const hint = getTranslation(card.translations);
   if (hint) audioBox.appendChild(el('div', { class: 'quiz-hint' }, `💡 ${hint}`));
   root.appendChild(audioBox);

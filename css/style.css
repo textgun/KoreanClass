@@ -1669,3 +1669,23 @@ label {
   #dictation-input { min-width: 0; }
   .result-actions { flex-wrap: wrap; }
 }
+
+.primer-list { margin-bottom: 18px; }
+.primer-list summary { cursor: pointer; list-style: none; }
+.primer-list .level-head { display:flex; align-items:center; gap:10px; flex-wrap:wrap; }
+.primer-list .level-head::after { content:'＋'; margin-left:auto; color:#91551e; }
+.primer-list[open] .level-head::after { content:'−'; }
+.primer { text-align:center; overflow-wrap:anywhere; }
+.primer h2 { font-size:clamp(1.55rem,5vw,2.8rem); margin:22px auto; }
+.primer h3 { word-break:break-all; margin:16px 0; }
+.primer-grid, .primer-table { display:grid; gap:10px; grid-template-columns:repeat(auto-fit,minmax(min(128px,100%),1fr)); margin:16px 0; }
+.primer-table { grid-template-columns:repeat(10,minmax(36px,1fr)); overflow:auto; gap:4px; }
+.primer-tile { display:grid; justify-items:center; align-content:center; gap:6px; font:inherit; color:var(--ink); border:1px solid var(--line); background:#fffcf4; padding:12px 4px; border-radius:14px; cursor:pointer; overflow-wrap:anywhere; }
+.primer-tile:hover, .primer-tile:focus-visible { border-color:#35786a; background:#f1faf6; }
+.primer-tile strong { font-size:1.65rem; }
+.primer-key { display:flex; flex-wrap:wrap; justify-content:center; gap:16px; margin-top:14px; }
+.part-0 {color:#23665a} .part-1 {color:#9d4d08} .part-2 {color:#6440a5}
+.primer-img { object-fit:contain; width:min(100%,140px); height:104px; display:block; margin:0 auto; }
+.primer > .primer-img { height:168px; width:90%; margin:12px auto; }
+.primer .quiz-option { text-align:center; font-size:1.3rem; }
+.match-card .primer-img { height:64px; width:100%; }

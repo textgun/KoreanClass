@@ -432,3 +432,37 @@ function settingsView_() {
 function mask_(k) {
   return k ? k.slice(0, 6) + '…' + k.slice(-4) : '';
 }
+
+// 교사용 원문은 공개 단원 JSON과 분리한다. 저장할 때마다 새 버전을 추가한다.
+const MATERIAL_SHEET = '교재 Markdown';
+function teacherSaveMarkdown(markdown, level) {
+  requireOwner_();
+  if (typeof markdown !== 'string' || !markdown.trim()) throw new Error('교재 내용이 비어 있어요.');
+  if (LEVEL_CODES.indexOf(level) < 0) throw new Error('난이도를 확인하세요.');
+  const body = JSON.stringify(markdown);
+  if (body.length > 49000) throw new Error('시트 한 칸에 담기 어려워요. MD로 내려받거나 단원별로 나눠 주세요.');
+  const heading = markdown.match(/^#\s+(.+)$/m);
+  return withLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(MATERIAL_SHEET) || ss.insertSheet(MATERIAL_SHEET);
+    if (!sheet.getLastRow()) sheet.appendRow(['저장 시각','난이도','제목','Markdown (JSON)']);
+    const name = heading ? heading[1].trim().slice(0,100) : '교재';
+    sheet.appendRow([new Date().toISOString(),level,'MD · ' + name,body]);
+    return sheet.getLastRow();
+  });
+}
+function teacherListMarkdown() {
+  requireOwner_();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(MATERIAL_SHEET);
+  if (!sheet || sheet.getLastRow() < 2) return [];
+  return sheet.getRange(2,1,sheet.getLastRow()-1,3).getValues().map(function (r,i) {
+    return { row:i+2, date:String(r[0]), level:r[1], title:String(r[2]) };
+  }).reverse();
+}
+function teacherReadMarkdown(row) {
+  requireOwner_();
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(MATERIAL_SHEET);
+  if (!sheet || !Number.isInteger(row) || row < 2 || row > sheet.getLastRow()) throw new Error('교재를 찾지 못했어요.');
+  const data = sheet.getRange(row,2,1,3).getValues()[0];
+  return { level:data[0], markdown:JSON.parse(data[2]) };
+}
