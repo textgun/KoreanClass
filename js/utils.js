@@ -36,6 +36,12 @@ function groupUnitsByLevel(units) {
     .map(lv => ({ level: lv, units: units.filter(u => levelOf(u) === lv.code) }))
     .filter(g => g.units.length > 0);
 }
+// "9단원 - 공원에서 산책했어요"를 번호 9와 이름 "공원에서 산책했어요"로 나눈다.
+// 단원 목록과 단원 화면이 같은 번호를 쓰게 한다. 번호가 없으면 num은 null
+function splitUnitTitle(title) {
+  const m = String(title).match(/^\s*(\d+)\s*(?:단원|단)?\s*[-–:.]?\s*(.+)$/);
+  return m ? { num: Number(m[1]), name: m[2] } : { num: null, name: String(title) };
+}
 function getTranslation(obj, fallback = '') {
   if (!obj) return fallback;
   return obj[state.language] || obj.en || obj.ko || fallback;

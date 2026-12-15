@@ -38,13 +38,18 @@ function renderTopbar() {
   const statsRow = el('div', { class: 'stats-row' });
 
   if (state.currentStudent) {
-    if (state.view !== 'student') {
+    // 단원 화면에는 "← 단원 목록"이 있어 홈 버튼을 또 두지 않는다
+    if (state.view !== 'student' && state.view !== 'student-unit') {
       statsRow.appendChild(el('button', { class: 'btn btn-ghost btn-sm', onClick: goStudentHome, title: '단원 목록' }, [
         el('i', { 'data-lucide': 'home', style: 'width:16px; height:16px; display:block;' })
       ]));
     }
     const lang = getLangInfo();
-    statsRow.appendChild(el('div', { class: 'stat-chip lang', onClick: showLangModal }, `${lang.flag} ${lang.code.toUpperCase()}`));
+    // 국기 이모지는 윈도우에서 'US' 같은 글자로 보여 지구본 아이콘과 언어 코드를 쓴다
+    statsRow.appendChild(el('div', { class: 'stat-chip lang', onClick: showLangModal }, [
+      el('i', { 'data-lucide': 'globe', style: 'margin-right:4px; width:14px; height:14px; vertical-align:middle;' }),
+      lang.code.toUpperCase()
+    ]));
     // 이름을 잘못 적었으면 눌러서 고친다
     statsRow.appendChild(el('div', { class: 'stat-chip user', title: '이름 바꾸기', onClick: () => { state.view = 'name'; render(); } }, [
       el('i', { 'data-lucide': 'user', style: 'margin-right:4px; width:14px; height:14px; vertical-align:middle;' }),
@@ -105,21 +110,26 @@ function showLangModal() {
   root.innerHTML = '';
   const backdrop = el('div', { class: 'modal-backdrop', onClick: (e) => { if (e.target === backdrop) root.innerHTML = ''; }});
   const modal = el('div', { class: 'modal' });
-  modal.appendChild(el('h3', { style: 'margin-bottom:14px' }, '🌍 언어 선택 (Choose Language)'));
+  const close = () => { root.innerHTML = ''; };
+  modal.appendChild(el('div', { class: 'modal-head' }, [
+    el('h3', {}, '언어 선택 (Choose Language)'),
+    el('button', { class: 'modal-close', 'aria-label': '닫기', title: '닫기', onClick: close }, [
+      el('i', { 'data-lucide': 'x', style: 'width:18px; height:18px;' })
+    ])
+  ]));
   const grid = el('div', { class: 'lang-grid' });
   LANGS.forEach(l => {
-    const tile = el('div', {
+    grid.appendChild(el('div', {
       class: 'lang-tile' + (state.language === l.code ? ' active' : ''),
       onClick: () => {
         saveLanguage(l.code);
-        root.innerHTML = '';
+        close();
         render();
       }
-    });
-    tile.innerHTML = `<span class="flag">${l.flag}</span><div class="name">${l.name}</div>`;
-    grid.appendChild(tile);
+    }, [el('span', { class: 'lang-code' }, l.code.toUpperCase()), el('div', { class: 'name' }, l.name)]));
   });
   modal.appendChild(grid);
   backdrop.appendChild(modal);
   root.appendChild(backdrop);
+  if (window.lucide) window.lucide.createIcons();
 }

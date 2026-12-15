@@ -60,7 +60,7 @@ for (const activity of ['oxquiz', 'sentorder']) {
     const pending = [];
     let sent = 0;
     Object.assign(ctx, { toast() {}, render() {}, recordResult() { sent++; },
-      setTimeout(fn) { pending.push(fn); } });
+      setTimeout(fn) { pending.push(fn); }, document: { querySelector: () => null } });
     const state = get('state');
     state.units = [unit];
     state.currentUnitId = unit.id;
@@ -157,7 +157,7 @@ test('문법 패턴 앞의 ~·-와 품사 자리표(N·V)를 떼고 그 문법�
 function gameApp() {
   const app = loadApp();
   const toasts = [];
-  const fakeEl = () => ({ classList: { add() {}, remove() {} }, style: {}, textContent: '' });
+  const fakeEl = () => ({ classList: { add() {}, remove() {} }, style: {}, textContent: '', querySelectorAll: () => [] });
   Object.assign(app.ctx, { render() {}, toast(m) { toasts.push(m); }, window: {},
     document: { querySelector: fakeEl, querySelectorAll: () => [], getElementById: () => null } });
   const state = app.get('state');
@@ -262,4 +262,19 @@ test('받아쓰기는 제출한 답을 기억해 채점 뒤에도 보여 준다'
   ctx.checkDictation(g, g.cards[0], { value: ' 틀린 답 ' });
   assert.equal(g.answer, '틀린 답');
   assert.equal(g.revealed, true);
+});
+
+test('단원 번호는 제목 앞 "9단원"에서 읽고, 화면에는 번호를 뗀 이름을 쓴다', () => {
+  const split = (t) => JSON.parse(JSON.stringify(fn('splitUnitTitle')(t)));
+  assert.deepEqual(split('9단원 - 공원에서 산책했어요'), { num: 9, name: '공원에서 산책했어요' });
+  assert.deepEqual(split('10단원 카페에서 주문해요'), { num: 10, name: '카페에서 주문해요' });
+  assert.deepEqual(split('카페에서 주문해요'), { num: null, name: '카페에서 주문해요' });
+});
+
+test('학생 화면에 국기 이모지와 개발 용어가 없고, 활동 설명이 이름을 되풀이하지 않는다', () => {
+  for (const f of ['js/config.js', 'js/router.js', 'js/views.js']) assert.doesNotMatch(read(f), /[\u{1F1E6}-\u{1F1FF}]/u, f);
+  for (const [key, a] of Object.entries(fn('ACTIVITIES'))) {
+    assert.doesNotMatch(a.name, /SVG/, key);
+    assert.ok(!a.desc.replace(/\s/g, '').includes(a.name.replace(/\s/g, '')), key);
+  }
 });

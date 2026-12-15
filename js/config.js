@@ -6,14 +6,14 @@
 const RESULTS_URL = 'https://script.google.com/macros/s/AKfycbwwC7zMQknZHRRVVPDbbmQoU9Grtpn0gIrqjWsdJrgomfrI6FohaCBDDmWa9fQEgyT2/exec';
 
 const LANGS = [
-  { code: 'en', name: 'English',      flag: '🇺🇸' },
-  { code: 'zh', name: '中文',         flag: '🇨🇳' },
-  { code: 'ja', name: '日本語',       flag: '🇯🇵' },
-  { code: 'th', name: 'ภาษาไทย',    flag: '🇹🇭' },
-  { code: 'es', name: 'Español',     flag: '🇪🇸' },
-  { code: 'vi', name: 'Tiếng Việt', flag: '🇻🇳' },
-  { code: 'ne', name: 'नेपाली',      flag: '🇳🇵' },
-  { code: 'hi', name: 'हिन्दी',      flag: '🇮🇳' }
+  { code: 'en', name: 'English' },
+  { code: 'zh', name: '中文' },
+  { code: 'ja', name: '日本語' },
+  { code: 'th', name: 'ภาษาไทย' },
+  { code: 'es', name: 'Español' },
+  { code: 'vi', name: 'Tiếng Việt' },
+  { code: 'ne', name: 'नेपाली' },
+  { code: 'hi', name: 'हिन्दी' }
 ];
 
 // 단원 난이도 4단계. 단원 목록을 이 순서대로 묶어 보여 준다
@@ -26,13 +26,13 @@ const LEVELS = [
 const DEFAULT_LEVEL = 'basic';
 
 const ACTIVITIES = {
-  flashcard: { name: '단어카드',      icon: 'copy',           type: 'vocab',   desc: '단어 카드' },
-  quiz:      { name: '4지선다 퀴즈', icon: 'help-circle',    type: 'vocab',   desc: '답 맞히기' },
-  matching:  { name: '매칭 게임',    icon: 'puzzle',         type: 'vocab',   desc: '쌍 맞추기' },
-  linematch: { name: 'SVG 선잇기',   icon: 'git-branch',     type: 'vocab',   desc: '선으로 연결' },
-  dictation: { name: '받아쓰기',     icon: 'mic',            type: 'vocab',   desc: '듣고 받아쓰기' },
-  fillblank: { name: '빈칸 채우기',  icon: 'edit-3',         type: 'grammar', desc: '문장 완성' },
-  sentorder: { name: '문장 순서',    icon: 'align-left',     type: 'grammar', desc: '단어 배열' },
-  oxquiz:    { name: 'OX 퀴즈',      icon: 'check-square',   type: 'grammar', desc: '문법 판단' },
-  pdfquiz:   { name: 'PDF 퀴즈',     icon: 'file-text',      type: 'pdfquiz', desc: '학습지 문제' }
+  flashcard: { name: '단어카드',      icon: 'copy',           type: 'vocab',   desc: '카드를 뒤집으며 뜻 익히기' },
+  quiz:      { name: '4지선다 퀴즈', icon: 'help-circle',    type: 'vocab',   desc: '10초 안에 알맞은 뜻 고르기' },
+  matching:  { name: '매칭 게임',    icon: 'puzzle',         type: 'vocab',   desc: '단어와 뜻 카드의 짝 찾기' },
+  linematch: { name: '선 잇기',      icon: 'git-branch',     type: 'vocab',   desc: '단어와 뜻을 선으로 연결하기' },
+  dictation: { name: '받아쓰기',     icon: 'mic',            type: 'vocab',   desc: '발음을 듣고 한국어로 쓰기' },
+  fillblank: { name: '빈칸 채우기',  icon: 'edit-3',         type: 'grammar', desc: '빈칸에 들어갈 말 고르기' },
+  sentorder: { name: '문장 순서',    icon: 'align-left',     type: 'grammar', desc: '낱말을 순서대로 놓아 문장 만들기' },
+  oxquiz:    { name: 'OX 퀴즈',      icon: 'check-square',   type: 'grammar', desc: '문장이 맞는지 O·X로 고르기' },
+  pdfquiz:   { name: 'PDF 퀴즈',     icon: 'file-text',      type: 'pdfquiz', desc: '선생님 학습지 문제 풀기' }
 };

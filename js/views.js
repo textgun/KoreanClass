@@ -59,7 +59,7 @@ function renderStudent() {
   const head = el('div', { class: 'page-head' });
   head.appendChild(el('p', { class: 'eyebrow' }, 'CHOOSE A UNIT'));
   head.appendChild(el('h1', {}, [`${state.currentStudent}님, 오늘은 `, el('span', { class: 'underline' }, '어떤 단원'), '을 배울까요?']));
-  head.appendChild(el('p', { class: 'text-muted' }, `현재 언어: ${lang.flag} ${lang.name} · 변경하려면 상단 ${lang.code.toUpperCase()} 버튼 클릭`));
+  head.appendChild(el('p', { class: 'text-muted' }, `현재 언어: ${lang.name} · 변경하려면 상단 ${lang.code.toUpperCase()} 버튼 클릭`));
   root.appendChild(head);
 
   const panel = el('div', { class: 'panel' });
@@ -81,8 +81,10 @@ function renderStudent() {
       const grid = el('div', { class: 'unit-grid' });
       g.units.forEach((u, i) => {
         const tile = el('div', { class: 'unit-tile', onClick: () => { state.currentUnitId = u.id; state.view = 'student-unit'; render(); }});
-        tile.appendChild(el('div', { class: 'num', style: `color:${g.level.color}; background:${g.level.color}1a` }, String(i + 1).padStart(2, '0')));
-        tile.appendChild(el('div', { class: 'title' }, u.title.replace(/^\d+(?:단원|단)?\s*-?\s*/, '')));
+        // 번호는 단원 화면과 같게 제목 앞 "9단원"에서 읽는다. 번호 없는 제목은 난이도 안 순서
+        const parts = splitUnitTitle(u.title);
+        tile.appendChild(el('div', { class: 'num', style: `color:${g.level.color}; background:${g.level.color}1a` }, String(parts.num ?? i + 1)));
+        tile.appendChild(el('div', { class: 'title' }, parts.name));
         tile.appendChild(el('div', { class: 'progress' }, `${u.vocabulary.length} 단어 · ${u.grammar.length} 문법 · ${(u.quizzes || []).length} 퀴즈`));
         // 학생 진도. 최고 점수가 있는 활동 수로 센다
         const p = calcUnitProgress(state.stats.bestScores, u);
@@ -124,8 +126,9 @@ function renderStudentUnit() {
 
   const head = el('div', { class: 'page-head' });
   head.appendChild(el('button', { class: 'back-btn', onClick: () => { state.view = 'student'; render(); }}, '← 단원 목록'));
-  head.appendChild(el('p', { class: 'eyebrow', style: 'margin-top:14px' }, 'TODAY’S UNIT'));
-  head.appendChild(el('h1', {}, unit.title));
+  const parts = splitUnitTitle(unit.title);
+  head.appendChild(el('p', { class: 'eyebrow', style: 'margin-top:14px' }, parts.num != null ? `${parts.num}단원` : 'TODAY’S UNIT'));
+  head.appendChild(el('h1', {}, parts.name));
   const descEl = el('p', { class: 'text-muted' });
   descEl.appendChild(document.createTextNode('활동을 선택하세요. 게임마다 최고 점수가 기록됩니다 '));
   descEl.appendChild(el('i', { 'data-lucide': 'trophy', style: 'width:15px; height:15px; color:var(--gold);' }));
@@ -914,8 +917,8 @@ function renderOXGame() {
   box.appendChild(el('div', { class: 'text-muted', style: 'margin-top:10px; font-size:0.95rem' }, `힌트: ${getTranslation(q.example)}`));
   root.appendChild(box);
   
-  const btns = el('div', { class: 'ox-buttons' });
-  
+  const btns = el('div', { class: 'ox-buttons', id: 'oxbtns' });
+
   const oBtn = el('button', { class: 'ox-btn o', style: 'display:flex; align-items:center; justify-content:center;', onClick: () => answerOX(true, q) });
   oBtn.appendChild(el('i', { 'data-lucide': 'check', style: 'width:48px; height:48px; color:#fff;' }));
   btns.appendChild(oBtn);
@@ -931,6 +934,17 @@ function answerOX(userAns, q) {
   const g = state.game;
   if (!lockAnswer(g, q)) return;
   const correct = userAns === q.correct;
+  // 4지선다처럼 정답 버튼은 표시하고, 틀리게 누른 버튼은 오답으로, 나머지는 흐리게 둔다
+  const btns = $('#oxbtns');
+  if (btns) {
+    btns.classList.add('answered');
+    btns.querySelectorAll('.ox-btn').forEach(b => {
+      const isO = b.classList.contains('o');
+      b.disabled = true;
+      if (isO === q.correct) b.classList.add('correct');
+      else if (isO === userAns) b.classList.add('wrong');
+    });
+  }
   if (correct) {
     const points = 12 + g.combo * 3;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
