@@ -89,8 +89,10 @@ function renderNamePage() {
     const name = input.value.trim();
     if (!name) { toast(t('nameRequired'), 'danger'); input.focus(); return; }
     saveName(name);
+    state.currentUnitId = null;
+    state.game = null;
     state.view = 'student';
-    render();
+    refreshStudentUnits();
   };
   input.onkeydown = (e) => { if (e.key === 'Enter') submit(); };
 

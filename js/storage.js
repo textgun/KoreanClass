@@ -4,6 +4,8 @@ const NAME_KEY = 'kc_student_name';
 const LANG_KEY = 'kc_language';
 const STATS_KEY = 'kc_stats_v1';
 const OUTBOX_KEY = 'kc_outbox_v1';
+const ASSIGNED_KEY = 'kc_assigned_v1';
+let unitRequest = 0;
 const UNITS_KEY = 'kc_units_v1';
 // 시트 주소를 오래 비워 두어도 localStorage가 가득 차지 않게 최근 것만 남긴다
 const OUTBOX_MAX = 300;
@@ -29,6 +31,11 @@ function loadLocal() {
   state.currentStudent = localStorage.getItem(NAME_KEY) || null;
   state.language = localStorage.getItem(LANG_KEY) || 'en';
   state.stats = { ...defaultStats(), ...readJSON(STATS_KEY, {}) };
+  if (state.currentStudent && RESULTS_URL) {
+    state.units = [];
+    state.introIds = [];
+    return;
+  }
   const units = readJSON(UNITS_KEY, []);
   state.units = Array.isArray(units) ? units : [];
 }
@@ -42,22 +49,49 @@ function saveStats() { writeJSON(STATS_KEY, state.stats); }
 // 화면을 다시 그려야 하면 true. 단원이 바뀌었거나, '불러오는 중'·오류를 보여 주고 있을 때다
 async function loadUnits() {
   if (!RESULTS_URL) return false;
+  const request = ++unitRequest;
+  const student = state.currentStudent;
   state.unitsLoading = true;
   try {
-    const res = await fetch(RESULTS_URL + '?units=1', { cache: 'no-store' });
+    // 학생 이름은 주소와 방문 기록에 남기지 않는다.
+    const res = student ? await fetch(RESULTS_URL, {
+      method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'},
+      body:JSON.stringify({action:'studentUnits',student}), cache:'no-store'
+    }) : await fetch(RESULTS_URL + '?units=1', { cache: 'no-store' });
     const data = await res.json();
-    if (!data || !Array.isArray(data.units)) throw new Error('단원 목록이 아닙니다');
+    if (request !== unitRequest || student !== state.currentStudent) return false;
+    if (!data || !Array.isArray(data.units) || (student && !Array.isArray(data.introIds))) throw new Error('단원 목록이 아닙니다');
     const changed = JSON.stringify(data.units) !== JSON.stringify(state.units);
     state.units = data.units;
+    state.introIds = data.introIds;
+    // 그림은 단원 캐시와 분리한다. 이미 열어 둔 활동은 다시 시작하지 않는다.
+    state.pictures = data.pictures || {};
+    if (typeof document !== 'undefined') {
+      document.querySelectorAll('img[data-picture]').forEach(img => setPrimerSource(img, img.dataset.picture));
+    }
     state.loadError = null;
+    if (student) {
+      writeJSON(ASSIGNED_KEY,{student,units:data.units,introIds:data.introIds});
+      return true;
+    }
     writeJSON(UNITS_KEY, data.units);
     return changed || data.units.length === 0;
   } catch (e) {
+    if (request !== unitRequest || student !== state.currentStudent) return false;
+    if (student) {
+      const cached = readJSON(ASSIGNED_KEY,null);
+      if (cached && cached.student === student && Array.isArray(cached.units) && Array.isArray(cached.introIds)) {
+        state.units = cached.units;
+        state.introIds = cached.introIds;
+      }
+      state.loadError = 'loadErrorOffline';
+      return true;
+    }
     console.warn('단원을 받지 못했습니다. 이 기기에 남은 단원을 씁니다:', e);
     if (state.units.length === 0) state.loadError = 'loadErrorOffline'; // 화면에서 고른 언어로 바꾼다 (i18n.js)
     return state.units.length === 0;
   } finally {
-    state.unitsLoading = false;
+    if (request === unitRequest) state.unitsLoading = false;
   }
 }
 
@@ -120,4 +154,16 @@ async function flushOutbox() {
 function recordResult(g) {
   queueResult(makeResult(g));
   flushOutbox();
+}
+
+
+function refreshStudentUnits() {
+  if (!RESULTS_URL) { render(); return; }
+  state.units = [];
+  state.introIds = [];
+  state.loadError = null;
+  state.pictures = {};
+  const pending = loadUnits();
+  render();
+  pending.then(changed => { if (changed && state.view === 'student') render(); });
 }

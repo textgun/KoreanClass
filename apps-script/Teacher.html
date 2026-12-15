@@ -127,6 +127,37 @@
   .md-preview table { width:100%; border-collapse:collapse; }
   .md-preview td, .md-preview th { padding:6px; border:1px solid var(--line); }
   .md-archive button { display:block; margin:6px 0; }
+  .gallery-filter { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin:20px 0 12px; }
+  .gallery-filter input[type=search] { flex:1 1 230px; min-width:0; }
+  .gallery-filter select { width:auto; }
+  .gallery-filter input[type=checkbox] { width:auto; accent-color:var(--green); }
+  .gallery-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(148px,100%),1fr)); gap:12px; margin-top:14px; }
+  .gallery-tile { display:grid; justify-items:center; gap:4px; padding:12px; cursor:pointer; background:var(--card); border:1px solid var(--line); border-radius:var(--radius); }
+  .gallery-tile:hover, .gallery-tile:focus-visible { border-color:var(--green); box-shadow:0 3px 12px #32685218; }
+  .gallery-tile img { width:100%; height:110px; object-fit:contain; margin-bottom:6px; }
+  .gallery-tag { font-size:13px; color:var(--green-deep); padding:3px 10px; border-radius:30px; font-weight:700; }
+  .gallery-tag.changed { background:var(--green-soft); }
+  .picture-dialog { width:min(540px,94vw); margin:auto; color:var(--ink); background:var(--card); padding:20px; border:none; border-radius:18px; }
+  .picture-dialog::backdrop { background:#291c1677; }
+  .picture-dialog > * + * { margin-top:14px; }
+  .picture-compare { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); text-align:center; gap:12px; }
+  .picture-compare img { width:100%; height:clamp(115px,32vw,205px); object-fit:contain; background:var(--paper); border-radius:12px; margin-top:6px; }
+  .picture-compare figcaption { font-size:14px; font-weight:700; }
+  @media(max-width:640px) {
+    header .wrap { gap:8px; padding-block:8px; }
+    header nav { order:3; width:100%; justify-content:space-between; flex-wrap:wrap; }
+    header nav button { font-size:14px; padding:6px 8px; }
+    .gallery-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  }
+  .access-dialog { width:min(660px,96vw); max-height:92vh; }
+  .access-dialog > label { display:grid; gap:6px; font-weight:700; }
+  .access-add input { min-width:0; flex:1; }
+  .access-panel fieldset { border:1px solid var(--line); border-radius:12px; padding:10px; margin-top:12px; display:grid; grid-template-columns:repeat(auto-fit,minmax(min(225px,100%),1fr)); }
+  .access-panel legend { color:var(--green-deep); font-weight:700; padding:0 6px; }
+  .access-panel label { display:flex; gap:8px; align-items:center; padding:9px 4px; cursor:pointer; overflow-wrap:anywhere; }
+  .access-panel input[type=checkbox] { width:18px; height:18px; flex-shrink:0; accent-color:var(--green-deep); }
+  .access-footer { position:sticky; bottom:-20px; background:var(--card); padding:12px 0; border-top:1px solid var(--line); }
+  .access-dialog .err:empty { display:none; }
 </style>
 </head>
 <body>
@@ -252,7 +283,7 @@ function render(toTop) {
 }
 
 function renderHeader() {
-  const tabs = [['records', '학생 기록'], ['units', '단원'], ['settings', '설정']];
+  const tabs = [['records', '학생 기록'], ['units', '단원'], ['gallery', '그림 자료실'], ['settings', '설정']];
   return el('header', {}, el('div', { class: 'wrap' }, [
     el('div', { class: 'brand' }, [el('span', { class: 'brand-icon' }, 'ㅁ'), '말이음', el('small', {}, '선생님')]),
     el('nav', {}, tabs.map(([id, name]) => el('button', { 'aria-current': S.tab === id ? 'page' : null, onclick: () => go(id) }, name))),
@@ -266,6 +297,7 @@ async function go(tab) {
   S.editor = null;
   S.tab = tab;
   S.student = null;
+  if (tab === 'gallery' && !gallery.loading) return loadGallery();
   render(true);
 }
 
@@ -278,6 +310,7 @@ function renderMain() {
     ]);
   }
   if (S.tab === 'units') return S.editor ? renderEditor() : renderUnits();
+  if (S.tab === 'gallery') return renderGallery();
   if (S.tab === 'settings') return renderSettings();
   return S.student ? renderStudentDetail(S.student) : renderRecords();
 }
@@ -297,12 +330,121 @@ async function load() {
 
 /* ---------- 학생 기록 ---------- */
 
+// 공통 기본값과 학생별 예외를 같은 화면에서 관리한다.
+async function openAccess(initialName) {
+  const dialog = el('dialog',{class:'picture-dialog access-dialog','aria-label':'학생별 단원 공개',onclose:()=>dialog.remove()});
+  const close = el('button',{class:'btn',onclick:()=>dialog.close()},'닫기');
+  dialog.append(el('p',{},'공개 설정을 불러오는 중…'),close);
+  document.body.appendChild(dialog);
+  dialog.showModal();
+  let data;
+  try { data = await call('teacherAccess'); }
+  catch (error) { dialog.replaceChildren(el('p',{class:'err'},msg(error)),close); return; }
+  if (!dialog.open) return;
+  const {catalog,rules} = data;
+  const names = new Set([...S.students.map(s=>s.name), ...rules.map(r=>r.name)].filter(Boolean).map(n=>n.trim().normalize('NFC')));
+  const lookup = name => rules.find(r=>r.name===name);
+  const base = lookup('')?.ids ?? null;
+  const ids = catalog.map(u=>u.id);
+  const target = el('select',{'aria-label':'설정 대상'});
+  const entry = el('input',{type:'text',maxlength:30,placeholder:'학생 앱에 입력할 이름과 똑같이 입력','aria-label':'새 학생 이름'});
+  const add = el('button',{class:'btn small'},'이름 선택');
+  const mode = el('select',{'aria-label':'공개 방식'});
+  const panel = el('div',{class:'access-panel'});
+  const summary = el('p',{class:'note','aria-live':'polite'});
+  const status = el('p',{class:'err',role:'alert'});
+  const save = el('button',{class:'btn primary'},'설정 저장');
+  let name, selected, saving = false;
+  function choose(who) {
+    name = who;
+    const rule = lookup(name);
+    const setting = rule ? rule.ids : name ? 'default' : null;
+    const effective = setting === 'default' ? base : setting;
+    selected = new Set(effective === null ? ids : ids.filter(id=>effective.includes(id)));
+    mode.replaceChildren();
+    if (name) mode.appendChild(el('option',{value:'default'},'공통 기본값 따르기'));
+    mode.append(el('option',{value:'all'},'전체 공개 · 앞으로 추가할 단원 포함'),
+      el('option',{value:'pick'},'선택한 단원만 공개'));
+    mode.value = setting === 'default' ? 'default' : setting === null ? 'all' : 'pick';
+    target.value = who;
+    status.textContent = '';
+    draw();
+  }
+  function updateSummary() {
+    const count = mode.value === 'all' ? ids.length : mode.value === 'default'
+      ? ids.filter(id=>base === null || base.includes(id)).length : selected.size;
+    summary.textContent = (name || '공통 기본값') + ' · ' + count + ' / ' + ids.length + '개 공개' +
+      (!count ? ' · 모두 닫힘' : '') + (name ? '' : ' · 개별 설정이 없는 학생에게 적용됩니다.');
+  }
+  function draw() {
+    updateSummary();
+    panel.replaceChildren();
+    if (mode.value !== 'pick') return;
+    panel.appendChild(el('div',{class:'row'},[
+      el('button',{class:'btn small',onclick:()=>{selected=new Set(ids);draw();}},'현재 단원 모두 선택'),
+      el('button',{class:'btn small',onclick:()=>{selected.clear();draw();}},'모두 해제')
+    ]));
+    for (const level of [{code:'intro',name:'한글 입문'},...LEVELS]) {
+      const units = catalog.filter(u=>u.level===level.code);
+      if (!units.length) continue;
+      const group = el('fieldset',{},el('legend',{},level.name));
+      for (const u of units) {
+        group.appendChild(el('label',{},[
+          el('input',{type:'checkbox',checked:selected.has(u.id),onchange:e=>{
+            if (e.target.checked) selected.add(u.id); else selected.delete(u.id);
+            updateSummary();
+          }}),u.title
+        ]));
+      }
+      panel.appendChild(group);
+    }
+  }
+  function options() {
+    target.replaceChildren(el('option',{value:''},'공통 기본값'));
+    for (const n of [...names].sort((a,b)=>a.localeCompare(b,'ko'))) {
+      const rule = lookup(n);
+      target.appendChild(el('option',{value:n}, n+(rule && rule.ids !== 'default'?' · 개별 설정':'')));
+    }
+  }
+  target.onchange = ()=>choose(target.value);
+  mode.onchange = draw;
+  add.onclick = ()=>{
+    const n = entry.value.trim().normalize('NFC');
+    if (!n) { entry.focus(); return; }
+    names.add(n); options(); choose(n); entry.value='';
+  };
+  dialog.oncancel = e=>{ if(saving) e.preventDefault(); };
+  save.onclick = async()=>{
+    if (saving) return;
+    if (entry.value.trim()) {status.textContent='먼저 이름 선택을 누르거나 입력란을 비워 주세요.';return;}
+    const setting = mode.value === 'pick' ? [...selected] : mode.value === 'all' ? null : 'default';
+    saving = true;
+    const controls = dialog.querySelectorAll('button,select,input');
+    controls.forEach(c=>{c.disabled=true;});
+    try {
+      await call('teacherSaveAccess',name,setting,lookup(name)?.revision || 0);
+      dialog.close();
+      toast((name || '공통 기본값')+' 설정을 저장했어요. 학생 앱에서 단원을 새로고침하세요.');
+    } catch (error) {
+      status.textContent = msg(error);
+      controls.forEach(c=>{c.disabled=false;});
+    } finally { saving=false; }
+  };
+  dialog.replaceChildren(el('h2',{},'학생별 단원 공개'),
+    el('p',{class:'muted small'},'학생 이름을 기준으로 표시합니다. 동명이인은 서로 다른 이름을 사용하세요. 설정을 저장해도 학습 기록은 남습니다.'),
+    el('label',{},['설정 대상',target]),el('div',{class:'row access-add'},[entry,add]),
+    el('label',{},['공개 방식',mode]),summary,panel,status,el('div',{class:'row end access-footer'},[close,save]));
+  options();
+  choose((initialName || '').trim().normalize('NFC'));
+}
+
 function renderRecords() {
   const box = el('div');
   box.appendChild(el('div', { class: 'bar' }, [
     el('h2', {}, '학생 기록'),
     el('span', { class: 'muted' }, S.students.length ? `학생 ${S.students.length}명 · 활동 ${S.results.length}개` : ''),
     el('span', { class: 'grow' }),
+    el('button', { class:'btn primary',onclick:()=>openAccess('') }, '학생별 단원 공개'),
     el('button', { class: 'btn', onclick: load }, '새로고침')
   ]));
   if (S.students.length === 0) {
@@ -330,7 +472,8 @@ function renderStudentDetail(name) {
   const box = el('div');
   box.appendChild(el('div', { class: 'bar' }, [
     el('button', { class: 'btn small', onclick: () => { S.student = null; render(true); } }, '← 모든 학생'),
-    el('h2', {}, name)
+    el('h2', {}, name),
+    el('button',{class:'btn primary',onclick:()=>openAccess(name)},'단원 공개 설정')
   ]));
   box.appendChild(el('div', { class: 'row', style: 'margin-bottom:14px' }, [
     el('div', { class: 'stat' }, [el('b', {}, sum.count), el('span', { class: 'muted small' }, '활동')]),
@@ -362,6 +505,159 @@ function renderStudentDetail(name) {
   box.appendChild(el('h3', { style: 'margin:22px 0 8px' }, '활동 목록'));
   box.appendChild(el('div', { class: 'card flush' }, el('table', {}, [el('thead', {}, head), body])));
   return box;
+}
+
+// 그림 번호가 같은 입문 카드만 교체한다. 원본 파일은 그대로 둔다.
+const gallery = { query:'', lesson:'', changed:false, data:null, error:'', loading:false };
+const originalPicture = id => STUDENT_URL + 'assets/hangul/' + id + '.webp';
+
+async function loadGallery() {
+  if (gallery.loading) return;
+  gallery.loading = true;
+  gallery.error = '';
+  render();
+  try { gallery.data = await call('teacherGallery'); }
+  catch (error) { gallery.error = msg(error); }
+  finally { gallery.loading = false; if (S.tab === 'gallery') render(); }
+}
+
+function galleryMatches([id,word,lesson], filters) {
+  const term = filters.query.trim().normalize('NFC');
+  return (!filters.lesson || String(lesson) === filters.lesson)
+    && (!filters.changed || !!filters.data.pictures[id])
+    && (word.includes(term) || String(id) === term);
+}
+
+function renderGallery() {
+  const box = el('section',{},[
+    el('div',{class:'bar'},[el('h2',{},'그림 자료실'),el('span',{class:'grow'}),
+      el('button',{class:'btn small',disabled:gallery.loading,onclick:loadGallery},'새로고침')]),
+    el('p',{class:'muted small'},'신길 선교 한국어 입문 · 그림을 눌러 교체하거나 원본으로 복원하세요. 같은 단어라도 선택한 과의 그림만 바뀝니다.')
+  ]);
+  if (gallery.error) box.appendChild(el('p',{class:'err'},gallery.error));
+  if (gallery.loading || !gallery.data) {
+    if (gallery.loading) box.appendChild(el('div',{class:'card empty'},'그림 목록을 불러오고 있어요…'));
+    return box;
+  }
+  const {cards,pictures} = gallery.data;
+  const count = el('p',{class:'muted small','aria-live':'polite'});
+  const grid = el('div',{class:'gallery-grid'});
+  const refresh = () => {
+    const matches = cards.filter(card=>galleryMatches(card,gallery));
+    count.textContent = matches.length + ' / ' + cards.length + '장 · 교체한 그림 ' + Object.keys(pictures).length + '장';
+    grid.replaceChildren();
+    for (const card of matches) {
+      const [id,word,lesson] = card;
+      const tile = el('button',{class:'gallery-tile',onclick:()=>editPicture(card,refresh)},[
+        el('img',{src:pictures[id] || originalPicture(id),alt:'',loading:'lazy'}),
+        el('strong',{},word),el('span',{class:'muted small'},lesson+'과 · #'+id),
+        el('span',{class:pictures[id]?'gallery-tag changed':'gallery-tag'},pictures[id]?'교체됨':'그림 변경')
+      ]);
+      grid.appendChild(tile);
+    }
+    if (!matches.length) grid.appendChild(el('p',{class:'empty',style:'grid-column:1/-1'},'조건에 맞는 그림이 없어요.'));
+  };
+  const lessons = [...new Set(cards.map(c=>c[2]))];
+  box.appendChild(el('div',{class:'gallery-filter'},[
+    el('input',{type:'search',placeholder:'단어 또는 그림 번호 검색','aria-label':'그림 검색',value:gallery.query,
+      oninput:e=>{gallery.query=e.target.value;refresh();}}),
+    el('select',{'aria-label':'입문 과정',onchange:e=>{gallery.lesson=e.target.value;refresh();}},
+      [el('option',{value:''},'전체 과정'),...lessons.map(n=>el('option',{value:String(n),selected:gallery.lesson===String(n)},n+'과'))]),
+    el('label',{},[el('input',{type:'checkbox',checked:gallery.changed,onchange:e=>{gallery.changed=e.target.checked;refresh();}}),' 교체한 그림만'])
+  ]));
+  box.append(count,grid);
+  refresh();
+  return box;
+}
+
+// 긴 쪽 420px 이내, 한 셀에 담길 때까지 품질과 크기를 조절한다.
+async function preparePicture(file) {
+  if (!['image/png','image/jpeg','image/webp'].includes(file.type)) throw new Error('PNG, JPG, WebP 파일을 골라 주세요.');
+  if (file.size > 10*1024*1024) throw new Error('10MB 이하의 파일을 골라 주세요.');
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const canvas = document.createElement('canvas');
+    for (const limit of [420,360,300,240,180,128,96]) {
+      const scale = Math.min(1,limit/Math.max(img.naturalWidth,img.naturalHeight));
+      canvas.width = Math.max(1,Math.round(img.naturalWidth*scale));
+      canvas.height = Math.max(1,Math.round(img.naturalHeight*scale));
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height);
+      for (const quality of [0.9,0.78,0.65]) {
+        const src = canvas.toDataURL('image/webp',quality);
+        if (src.length <= 48000 && src.startsWith('data:image/')) return src;
+      }
+    }
+    throw new Error('그림을 줄이지 못했어요. 더 작은 파일을 선택하세요.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+function editPicture([id,word,lesson],refresh) {
+  const {pictures,revisions} = gallery.data;
+  const revision = revisions[id] || 0;
+  const original = originalPicture(id);
+  const current = pictures[id] || original;
+  let next, saving = false;
+  const dialog = el('dialog',{class:'picture-dialog','aria-labelledby':'picture-title',
+    oncancel:e=>{if(saving)e.preventDefault();},onclose:()=>dialog.remove()});
+  const preview = el('img',{alt:'변경할 그림',src:current});
+  const status = el('p',{class:'small muted',role:'status'},'PNG, JPG, WebP · 최대 10MB');
+  const input = el('input',{type:'file',class:'sr-only',accept:'image/png,image/jpeg,image/webp','aria-label':'새 그림 파일'});
+  const cancel = el('button',{class:'btn',onclick:()=>dialog.close()},'취소');
+  const restore = el('button',{class:'btn',onclick:()=>stage(null)},'원본 미리보기');
+  const save = el('button',{class:'btn primary',disabled:true},'교체 저장');
+  function busy(value) {
+    input.disabled = restore.disabled = value;
+    cancel.disabled = saving;
+    save.disabled = value || next === undefined || (next || original) === current;
+  }
+  function stage(src) {
+    next = src;
+    preview.src = src || original;
+    save.textContent = src ? '교체 저장' : '원본 복원';
+    status.textContent = src ? '오른쪽 미리보기가 학생에게 표시됩니다.' : '원본으로 복원하면 현재 교체본은 사라집니다.';
+    busy(false);
+  }
+  input.onchange = async()=>{
+    const file = input.files[0];
+    if (!file) return;
+    input.value = '';
+    busy(true);
+    status.textContent = '그림을 준비하고 있어요…';
+    try { stage(await preparePicture(file)); }
+    catch (error) {
+      next = undefined; preview.src = current;
+      status.textContent = msg(error);
+      busy(false);
+    }
+  };
+  save.onclick = async()=>{
+    if (saving || save.disabled) return;
+    saving = true; busy(true);
+    status.textContent = '저장하고 있어요…';
+    try {
+      revisions[id] = await call('teacherChangePicture',id,next,revision);
+      if (next) pictures[id] = next;
+      else delete pictures[id];
+      dialog.close();
+      refresh();
+      toast('저장했어요. 학생이 앱을 다시 열면 반영됩니다.');
+    } catch (error) { saving=false; busy(false); status.textContent=msg(error); }
+  };
+  dialog.append(
+    el('h2',{id:'picture-title'},word+' · '+lesson+'과 #'+id),
+    el('div',{class:'picture-compare'},[
+      el('figure',{},[el('figcaption',{},'현재 그림'),el('img',{src:current,alt:word})]),
+      el('figure',{},[el('figcaption',{},'변경 미리보기'),preview])
+    ]),
+    el('div',{class:'row'},[el('label',{class:'btn file-btn accent'},[input,'새 그림 선택']),pictures[id]?restore:null]),
+    status,el('p',{class:'small muted'},'저장하면 학생 앱에 공개됩니다. 글자와 번역은 그대로 유지됩니다.'),
+    el('div',{class:'row end'},[cancel,save])
+  );
+  document.body.appendChild(dialog);
+  dialog.showModal();
 }
 
 /* ---------- 단원 목록 ---------- */

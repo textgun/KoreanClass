@@ -10,6 +10,8 @@ function splitBlock(ch) {
 }
 
 const PRIMER_TEXT = {
+  refreshUnits: 'Refresh units|刷新单元|単元を更新|โหลดบทเรียนใหม่|Actualizar unidades|Cập nhật bài học|पाठ ताजा गर्नुहोस्|पाठ अपडेट करें',
+  waitingForUnits: 'No units are open yet. Refresh after your teacher opens a unit.|老师还未开放单元，开放后请刷新。|先生が単元を公開したら更新してください。|เมื่อครูเปิดบทเรียนแล้วให้โหลดใหม่|Actualiza cuando tu docente abra una unidad.|Hãy cập nhật khi giáo viên mở bài học.|शिक्षकले पाठ खोलेपछि ताजा गर्नुहोस्।|शिक्षक के पाठ खोलने के बाद अपडेट करें।',
   level_intro: 'Hangul primer|韩文入门|ハングル入門|เริ่มเรียนฮันกึล|Iniciación al hangul|Nhập môn Hangul|हान्गुल परिचय|हंगुल परिचय',
   act_blocks: 'Build syllables|拼音节|音節作り|สร้างพยางค์|Forma sílabas|Ghép âm tiết|अक्षर बनाउनुहोस्|अक्षर बनाएं',
   actDesc_blocks: 'Choose the tile that completes the block|选择缺少的字母|抜けた文字を選ぶ|เลือกตัวที่หายไป|Elige la letra que falta|Chọn chữ còn thiếu|छुटेको वर्ण छान्नुहोस्|छूटा हुआ वर्ण चुनें',
@@ -61,7 +63,19 @@ const PRIMER = [
 });
 
 function primerImage(card, alt = '') {
-  return el('img', { class: 'primer-img', src: 'assets/hangul/' + card.image + '.webp', alt, loading: 'lazy' });
+  const img = el('img', { class: 'primer-img', 'data-picture': card.image, alt, loading: 'lazy' });
+  setPrimerSource(img, card.image);
+  return img;
+}
+
+function setPrimerSource(img, id) {
+  const original = 'assets/hangul/' + id + '.webp';
+  const src = state.pictures?.[id];
+  img.onerror = null;
+  if (typeof src === 'string' && /^data:image\/(webp|png|jpeg);base64,/.test(src)) {
+    img.onerror = () => { img.onerror = null; img.src = original; };
+    img.src = src;
+  } else img.src = original;
 }
 
 function primerGuide(unit) {

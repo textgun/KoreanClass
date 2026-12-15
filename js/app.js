@@ -2,7 +2,7 @@
 
 (function init() {
   loadLocal();
-  const units = loadUnits();
+  const units = state.currentStudent ? loadUnits() : Promise.resolve(false);
   render();
   units.then(needsRender => {
     // 단원 목록을 보고 있을 때만 다시 그린다. 활동 중에 그리면 하던 게임이, 이름 입력 중에 그리면 적던 이름이 사라진다

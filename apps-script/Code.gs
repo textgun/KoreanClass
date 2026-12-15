@@ -22,7 +22,7 @@ const AI_DEFAULTS = { provider: 'claude', claudeModel: 'claude-opus-5-5', gemini
 // ?units=1 이면 학생 페이지에 단원을 준다. 선생님 계정으로 열면 선생님 페이지, 그 밖에는 작동 확인 글
 function doGet(e) {
   const p = (e && e.parameter) || {};
-  if (p.units) return json_({ units: readUnits_() });
+  if (p.units) return studentUnits_('');
   if (isOwner_()) {
     return HtmlService.createHtmlOutputFromFile('Teacher')
       .setTitle('한국어 수업 · 선생님')
@@ -32,7 +32,9 @@ function doGet(e) {
 }
 
 function doPost(e) {
-  const row = toRow(parseBody(e));
+  const body = parseBody(e);
+  if (body && body.action === 'studentUnits') return studentUnits_(body.student);
+  const row = toRow(body);
   if (!row) return reply('invalid');
 
   // 학생 여럿이 동시에 보내도 줄이 섞이지 않게 한 번에 하나씩 적는다
@@ -465,4 +467,145 @@ function teacherReadMarkdown(row) {
   if (!sheet || !Number.isInteger(row) || row < 2 || row > sheet.getLastRow()) throw new Error('교재를 찾지 못했어요.');
   const data = sheet.getRange(row,2,1,3).getValues()[0];
   return { level:data[0], markdown:JSON.parse(data[2]) };
+}
+
+// js/primer-data.js와 일치하는지 tests/gallery.test.mjs에서 검사한다. [그림 번호, 단어, 과]
+const GALLERY_CARDS = [
+  [24,"아이",3], [28,"오이",3], [32,"우유",3],
+  [43,"고구마",4], [47,"노아",4], [51,"거미",4], [55,"나무",4],
+  [62,"토마토",5], [66,"카드",5], [70,"코코아",5], [74,"기도",5], [78,"쿠키",5], [82,"코",5],
+  [89,"차",6], [93,"포도",6], [97,"자두",6], [101,"바다",6],
+  [108,"하나님",7], [112,"하루",7], [116,"호두",7], [120,"도로",7], [124,"후추",7], [128,"다리",7], [132,"하마",7], [136,"나라",7],
+  [143,"버스",8], [147,"의자",8], [151,"우리",8], [155,"지도",8], [159,"의사",8], [163,"기도",8],
+  [170,"여자",9], [174,"우유",9], [178,"야구",9], [182,"요리",9],
+  [189,"얘기",10], [193,"예수",10], [197,"새우",10], [201,"에너지",10],
+  [208,"사과",11], [212,"위로",11], [216,"회개",11], [220,"스웨터",11], [224,"교회",11], [228,"귀",11], [232,"돼지",11], [236,"구원",11],
+  [245,"쓰다",12], [249,"꿈",12], [253,"뛰다",12], [257,"뿌리",12], [261,"찌개",12], [265,"꼬리",12],
+  [282,"책",15], [286,"손",15], [290,"은혜",15], [294,"구원",15], [298,"부엌",15], [302,"수박",15], [306,"눈",15], [310,"아멘",15], [314,"천국",15], [318,"밖",15],
+  [325,"걷다",16], [329,"꽃",16], [333,"옷",16], [337,"좋다",16], [341,"밭",16], [345,"빛",16], [349,"낮",16], [353,"있다",16],
+  [362,"밤",17], [366,"입",17], [370,"믿음",17], [374,"숲",17], [378,"기쁨",17], [382,"십자가",17], [386,"하나님",17], [390,"옆",17],
+  [397,"공",18], [401,"물",18], [405,"얼굴",18], [409,"부활",18], [413,"가방",18], [417,"사랑",18], [421,"성경",18], [425,"하늘",18], [429,"찬양",18], [433,"열매",18], [437,"성령",18], [441,"말씀",18],
+  [451,"앉다",19], [455,"젊다",19], [459,"많다",19], [463,"핥다",19], [467,"없다",19], [471,"밝다",19], [475,"넓다",19], [479,"읽다",19], [483,"싫다",19], [487,"값",19],
+];
+const GALLERY_SHEET = '입문 그림 교체';
+const GALLERY_HEADERS = ['그림 번호', '단어', '교체 그림', '수정 번호'];
+
+// 파일명이나 외부 주소는 받지 않는다. 캔버스가 다시 인코딩한 이미지 한 장만 저장한다.
+function validPicture_(src) {
+  return typeof src === 'string' && src.length <= 48000 &&
+    /^data:image\/(?:webp;base64,UklGR[A-Za-z0-9+/]{6}XRUJQ|png;base64,iVBORw0KGgo|jpeg;base64,\/9j\/)[A-Za-z0-9+/]+={0,2}$/.test(src);
+}
+
+function galleryRows_(sheet) {
+  if (!sheet || !sheet.getLastRow()) return [];
+  const header = sheet.getRange(1,1,1,4).getValues()[0];
+  if (header.join('|') !== GALLERY_HEADERS.join('|')) throw new Error('입문 그림 교체 시트의 열 제목을 확인하세요.');
+  const n = sheet.getLastRow()-1;
+  return n ? sheet.getRange(2,1,n,4).getValues() : [];
+}
+
+function galleryData_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(GALLERY_SHEET);
+  const pictures = {}, revisions = {};
+  for (const [id, , src, rev] of galleryRows_(sheet)) {
+    if (!GALLERY_CARDS.some(c => c[0] === id)) continue;
+    if (validPicture_(src)) pictures[id] = src;
+    revisions[id] = Number(rev) || 0;
+  }
+  return { pictures, revisions };
+}
+
+function teacherGallery() {
+  requireOwner_();
+  return Object.assign({ cards:GALLERY_CARDS },galleryData_());
+}
+
+function teacherChangePicture(id, image, revision) {
+  requireOwner_();
+  const card = GALLERY_CARDS.find(c => c[0] === id);
+  if (!card) throw new Error('등록되지 않은 그림입니다.');
+  if (image !== null && !validPicture_(image)) throw new Error('그림 형식이나 크기를 확인하세요.');
+  return withLock_(function () {
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(GALLERY_SHEET) || ss.insertSheet(GALLERY_SHEET);
+    const rows = galleryRows_(sheet);
+    const i = rows.findIndex(r => r[0] === id);
+    const current = i < 0 ? 0 : Number(rows[i][3]) || 0;
+    if (current !== revision) throw new Error('다른 창에서 그림이 바뀌었어요. 자료실을 새로고침하고 다시 선택하세요.');
+    if (!sheet.getLastRow()) { sheet.appendRow(GALLERY_HEADERS); sheet.setFrozenRows(1); }
+    const row = [id,card[1],image || '',current+1];
+    if (i < 0) sheet.appendRow(row);
+    else sheet.getRange(i+2,1,1,4).setValues([row]);
+    return current+1;
+  });
+}
+const INTRO_TITLES = ["한글의 원리","자음과 모음","ㅏ ㅓ ㅗ ㅜ","ㄱ ㄴ ㅁ ㅅ ㅇ","ㄱ ㅋ ㄷ ㅌ","ㅂ ㅍ ㅈ ㅊ","ㄹ ㅇ ㅎ","ㅡ ㅣ ㅢ","ㅑ ㅕ ㅛ ㅠ","ㅐ ㅒ ㅔ ㅖ","ㅚ ㅘ ㅙ ㅟ ㅝ ㅞ","쌍자음","자모 조합표","음절의 구조","받침 ㄱ ㅋ ㄲ ㄴ","받침 ㄷ ㅌ ㅅ ㅈ ㅊ ㅎ ㅆ","받침 ㅁ ㅂ ㅍ","받침 ㄹ ㅇ","겹받침","종합 복습"];
+const ACCESS_SHEET = '학생별 단원';
+const ACCESS_HEADERS = ['대상(JSON)', '공개 단원(JSON)', '수정 번호'];
+
+function accessCatalog_() {
+  return INTRO_TITLES.map((title,i) => ({id:'intro:'+(i+1),title:(i+1)+'과 · '+title,level:'intro'}))
+    .concat(readUnits_().map(u => ({id:u.id,title:u.title,level:u.level || 'basic'})));
+}
+
+// 빈 이름은 공통 기본값. null은 앞으로 생길 단원까지 전체, []는 모두 닫기.
+function accessRows_() {
+  const sheet = SpreadsheetApp.getActiveSpreadsheet().getSheetByName(ACCESS_SHEET);
+  if (!sheet || !sheet.getLastRow()) return [];
+  if (sheet.getRange(1,1,1,3).getValues()[0].join('|') !== ACCESS_HEADERS.join('|'))
+    throw new Error('학생별 단원 시트의 첫 행을 확인하세요.');
+  const n = sheet.getLastRow()-1;
+  if (!n) return [];
+  return sheet.getRange(2,1,n,3).getValues().map(function (row) {
+    const name = JSON.parse(row[0]);
+    const ids = JSON.parse(row[1]);
+    if (typeof name !== 'string' || !(ids === null || ids === 'default' || Array.isArray(ids)))
+      throw new Error('학생별 단원 설정을 확인하세요.');
+    return {name,ids,revision:Number(row[2])};
+  });
+}
+
+function teacherAccess() {
+  requireOwner_();
+  return {catalog:accessCatalog_(), rules:accessRows_()};
+}
+
+function teacherSaveAccess(name, ids, revision) {
+  requireOwner_();
+  if (typeof name !== 'string' || name.length > 30 || (name && !name.trim())) throw new Error('학생 이름을 확인하세요.');
+  name = name.trim().normalize('NFC');
+  return withLock_(function () {
+    if (Array.isArray(ids)) {
+      const valid = new Set(accessCatalog_().map(u => u.id));
+      if (!ids.every(id => valid.has(id))) throw new Error('단원이 변경됐어요. 새로고침 후 다시 선택하세요.');
+      ids = Array.from(new Set(ids));
+    } else if (ids !== null && !(name && ids === 'default')) throw new Error('공개 방식을 확인하세요.');
+    const rows = accessRows_();
+    const i = rows.findIndex(r => r.name === name);
+    if (revision !== (i < 0 ? 0 : rows[i].revision)) throw new Error('다른 창에서 설정이 바뀌었어요. 새로고침해 주세요.');
+    const ss = SpreadsheetApp.getActiveSpreadsheet();
+    const sheet = ss.getSheetByName(ACCESS_SHEET) || ss.insertSheet(ACCESS_SHEET);
+    if (!sheet.getLastRow()) { sheet.appendRow(ACCESS_HEADERS); sheet.setFrozenRows(1); }
+    const row = [JSON.stringify(name),JSON.stringify(ids),revision+1];
+    if (i < 0) sheet.appendRow(row);
+    else sheet.getRange(i+2,1,1,3).setValues([row]);
+    return {name,ids,revision:revision+1};
+  });
+}
+
+function studentUnits_(name) {
+  const rules = accessRows_();
+  const key = String(name || '').trim().normalize('NFC');
+  const rule = rules.find(r => r.name === key && r.ids !== 'default') || rules.find(r => !r.name);
+  const allowed = rule && Array.isArray(rule.ids) ? new Set(rule.ids) : null;
+  const result = { units:readUnits_().filter(u => !allowed || allowed.has(u.id)),
+    introIds:INTRO_TITLES.map((_,i) => 'intro:'+(i+1)).filter(id => !allowed || allowed.has(id)) };
+  try {
+    const pictures = galleryData_().pictures;
+    result.pictures = {};
+    for (const [id,,lesson] of GALLERY_CARDS) {
+      if (pictures[id] && result.introIds.includes('intro:'+lesson)) result.pictures[id] = pictures[id];
+    }
+  } catch (err) { console.warn('그림 자료실 조회 실패',err.message); }
+  return json_(result);
 }

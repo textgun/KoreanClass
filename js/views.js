@@ -1,7 +1,10 @@
 // 학생 화면: 단원 목록·단원·활동 9종·결과. KoreanLearning의 views-student.js에서 옮겼다
 
 // 단원은 시트에서 받아 state.units에 둔다 (storage.js의 loadUnits)
-function allUnits() { return [...PRIMER, ...(state.units || [])]; }
+function allUnits() {
+  const intro = state.introIds ? PRIMER.filter(u => state.introIds.includes(u.id)) : PRIMER;
+  return [...intro, ...(state.units || [])];
+}
 
 // 단원 화면에 보이는 활동 목록(보이는 순서). 단원 화면과 진도 계산이 모두 이 목록을 써야 숫자가 맞는다
 function getUnitActivities(unit) {
@@ -70,9 +73,12 @@ function renderStudent() {
 
   const panel = el('div', { class: 'panel' });
   const visibleUnits = allUnits();
+  if (RESULTS_URL && !state.unitsLoading) {
+    head.appendChild(el('button', {class:'btn btn-ghost btn-sm',onClick:refreshStudentUnits}, '↻ ' + t('refreshUnits')));
+  }
   if (visibleUnits.length === 0) {
     panel.appendChild(el('p', { class: 'text-muted', style: 'text-align:center; padding:20px' },
-      state.unitsLoading ? t('loadingUnits') : t('noUnits')));
+      state.unitsLoading ? t('loadingUnits') : state.loadError ? '' : t('waitingForUnits')));
   } else {
     // 난이도별로 묶어 보여준다. 번호는 난이도 안에서 다시 1부터 센다
     groupUnitsByLevel(visibleUnits).forEach((g, gi) => {
@@ -222,6 +228,7 @@ function makeActivityTile(act, unitId, cls) {
 }
 
 function startActivity(activity) {
+  if (!allUnits().some(u => u.id === state.currentUnitId)) { goStudentHome(); return; }
   state.currentActivity = activity;
   state.view = 'student-activity';
   state.stats.streak = 0;
