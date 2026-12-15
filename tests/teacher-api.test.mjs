@@ -244,3 +244,17 @@ test('예문 번역은 저장 후 학생 API까지 유지되고 미지원 키는
   assert.equal(ex.ja, '掃除します。');
   assert.equal(ex.other, undefined);
 });
+
+test('OX 해설은 학생에게 전달하고 어순만 바꾼 오답은 저장하지 않는다', () => {
+  const app = loadAppsScript();
+  const u = sampleUnit();
+  const ex = u.grammar[1].examples[0];
+  ex.oxWrong = '책을 도서관에서 읽었어요.';
+  assert.throws(() => app.get('teacherSaveUnit')(u), /어순/);
+  ex.oxWrong = '도서관에서 책를 읽었어요.';
+  ex.oxReason = { vi: 'Dùng 을 sau phụ âm.' };
+  app.get('teacherSaveUnit')(u);
+  const saved = JSON.parse(units(app)).units[0].grammar[1].examples[0];
+  assert.equal(saved.oxReason.vi, ex.oxReason.vi);
+  assert.equal(saved.oxWrong, ex.oxWrong);
+});

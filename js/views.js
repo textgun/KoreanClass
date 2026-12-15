@@ -12,7 +12,8 @@ function getUnitActivities(unit) {
     acts.push('dictation');
   }
   if (fillBlankCandidates(unit).length) acts.push('fillblank');
-  if (unit.grammar.length > 0) acts.push('sentorder', 'oxquiz');
+  if (unit.grammar.length > 0) acts.push('sentorder');
+  if (oxCandidates(unit).wrong.length) acts.push('oxquiz');
   if ((unit.quizzes || []).length > 0) acts.push('pdfquiz');
   return acts;
 }
@@ -336,21 +337,34 @@ function generateSentenceOrderQuestions(unit) {
   return shuffle(qs).slice(0, Math.min(6, qs.length));
 }
 
-function generateOXQuestions(unit) {
-  const qs = [];
-  unit.grammar.forEach(g => {
-    (g.examples || []).forEach(ex => {
-      qs.push({ sentence: ex.ko, example: ex, correct: true });
-      // 문장 끝 부호는 떼고 섞은 뒤 다시 끝에 붙인다. 낱말에 붙은 채 섞으면 "만났어요. 친구를"처럼 마침표 자리로 답이 보인다
-      const [, body, end] = ex.ko.trim().match(/^(.*?)([.?!]*)$/);
-      const words = body.split(/\s+/);
-      if (words.length >= 2) {
-        const shuffled = shuffle([...words]).join(' ') + end;
-        if (shuffled !== ex.ko.trim()) qs.push({ sentence: shuffled, example: ex, correct: false });
-      }
-    });
+// 구버전 단원에서는 목적격 조사만 받침 규칙에 어긋나게 바꾼다.
+function legacyOXError(ko) {
+  return ko.replace(/([가-힣])([을를])(?=\s)/g, (word, last, particle) => {
+    const hasFinal = (last.charCodeAt(0) - 0xac00) % 28 !== 0;
+    if (particle !== (hasFinal ? '을' : '를')) return word;
+    return last + (hasFinal ? '를' : '을');
   });
-  return shuffle(qs).slice(0, Math.min(8, qs.length));
+}
+
+function oxCandidates(unit) {
+  const examples = unit.grammar.flatMap(g => g.examples || []);
+  const key = s => s.replace(/[\s.!?,]/g, '');
+  const originals = new Set(examples.map(ex => key(ex.ko)));
+  const wrong = [];
+  for (const example of examples) {
+    const sentence = example.oxWrong || legacyOXError(example.ko);
+    if (originals.has(key(sentence))) continue;
+    wrong.push({ sentence, example, correct: false });
+  }
+  return { examples, wrong };
+}
+
+function generateOXQuestions(unit) {
+  const { examples, wrong } = oxCandidates(unit);
+  const count = Math.min(4, wrong.length);
+  const positives = shuffle(examples).slice(0, 8 - count)
+    .map(example => ({ sentence: example.ko, example, correct: true }));
+  return shuffle([...positives, ...shuffle(wrong).slice(0, count)]);
 }
 
 function renderStudentActivity() {
@@ -390,13 +404,29 @@ function refreshGameHeader() {
   if (info) info.textContent = gameInfoText(g);
 }
 
+// 종료 확인 중 만료된 작업은 취소를 눌렀을 때만 원래 게임에서 이어간다.
+function scheduleGameTask(g, task, delay) {
+  const run = () => {
+    if (state.game !== g || g.finished) return;
+    if (g.confirmingExit) (g.deferredTasks ||= []).push(run);
+    else task();
+  };
+  setTimeout(run, delay);
+}
+
 async function exitGame() {
   const g = state.game;
   if (!g || g.confirmingExit) return;
   g.confirmingExit = true;
   const ok = await showConfirm(t('quitTitle'), t('quitMsg'), true);
   g.confirmingExit = false;
-  if (!ok || state.game !== g || g.finished) return;
+  const deferred = g.deferredTasks || [];
+  g.deferredTasks = [];
+  if (state.game !== g || g.finished) return;
+  if (!ok) {
+    deferred.forEach(run => run());
+    return;
+  }
   clearInterval(g.timerInt);
   state.view = 'student-unit';
   state.game = null;
@@ -507,7 +537,7 @@ function answerQuiz(selected, q) {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(t('missed'), 'danger');
   }
-  setTimeout(() => {
+  scheduleGameTask(g, () => {
     if (state.game !== g) return;
     g.index++;
     if (g.index >= g.total) showResult(); else render();
@@ -562,12 +592,12 @@ function selectMatchCard(c) {
       earnXP(15); state.stats.streak++;
       g.selected = [];
       toast(t('matched', { n: points }), 'success');
-      if (g.matched.size === g.pairs.length) { setTimeout(showResult, 600); return; }
       render();
+      if (g.matched.size === g.pairs.length) scheduleGameTask(g, showResult, 600);
     } else {
       g.wrong++; g.combo = 0; state.stats.streak = 0;
       document.querySelectorAll('.match-card.selected').forEach(el => el.classList.add('wrong'));
-      setTimeout(() => { g.selected = []; render(); }, 700);
+      scheduleGameTask(g, () => { g.selected = []; render(); }, 700);
     }
   } else render();
 }
@@ -663,7 +693,7 @@ function renderLineMatchGame() {
   root.appendChild(wrap);
 
   // 기존 연결선 복원
-  setTimeout(() => {
+  scheduleGameTask(g, () => {
     g.connections.forEach(conn => drawSVGLine(conn.leftEl, conn.rightEl, true));
   }, 50);
 
@@ -691,14 +721,13 @@ function tryLineMatch(g) {
     const vocab = g.vocab.find(v => v.word === g.selectedLeft.id);
     if (vocab) speakKorean(vocab.word);
     toast(t('connected', { n: points }), 'success');
-    if (g.connections.length === g.total) { setTimeout(showResult, 700); return; }
   } else {
     // 오답
     lEl.classList.add('lm-wrong'); rEl.classList.add('lm-wrong');
     const tmpLine = drawSVGLine(lEl, rEl, false);
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(t('notMatch'), 'danger');
-    setTimeout(() => {
+    scheduleGameTask(g, () => {
       lEl.classList.remove('lm-wrong', 'lm-selected-left');
       rEl.classList.remove('lm-wrong', 'lm-selected-right');
       if (tmpLine) tmpLine.remove();
@@ -708,6 +737,7 @@ function tryLineMatch(g) {
   const prog = $('#lm-progress');
   if (prog) prog.textContent = t('doneCount', { done: g.connections.length, total: g.total });
   refreshGameHeader();
+  if (g.connections.length === g.total) scheduleGameTask(g, showResult, 700);
   if (window.lucide) window.lucide.createIcons();
 }
 
@@ -787,7 +817,7 @@ function renderDictationGame() {
   }
 
   // 자동 발음
-  if (!g.revealed) setTimeout(() => speakKorean(card.word), 300);
+  if (!g.revealed) scheduleGameTask(g, () => speakKorean(card.word), 300);
 
   return root;
 }
@@ -853,7 +883,7 @@ function answerFillBlank(selected, q) {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(t('wrongAnswer', { a: q.answer }), 'danger');
   }
-  setTimeout(() => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1500);
+  scheduleGameTask(g, () => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1500);
 }
 
 /* ---------- Sentence order ---------- */
@@ -904,7 +934,7 @@ function submitSO(q = state.game?.questions[state.game.index]) {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(t('wrongAnswer', { a: q.original }), 'danger');
   }
-  setTimeout(() => { if (state.game !== g) return; g.answering = false; g.index++; g.initialized = false; if (g.index >= g.total) showResult(); else render(); }, 1800);
+  scheduleGameTask(g, () => { g.answering = false; g.index++; g.initialized = false; if (g.index >= g.total) showResult(); else render(); }, 1800);
 }
 
 /* ---------- OX ---------- */
@@ -955,7 +985,20 @@ function answerOX(userAns, q) {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(q.correct ? t('answerO') : t('answerX'), 'danger');
   }
-  setTimeout(() => { if (state.game !== g) return; g.answering = false; g.index++; if (g.index >= g.total) showResult(); else render(); }, 1300);
+  if (!q.correct && btns?.after) {
+    const reason = getTranslation(q.example.oxReason);
+    const feedback = el('div', { class: 'panel' }, '✓ ' + q.example.ko);
+    if (reason) feedback.appendChild(el('p', {}, reason));
+    btns.after(feedback);
+    const next = el('button', { class: 'btn btn-primary btn-block', onClick: () => {
+      if (state.game !== g || g.questions[g.index] !== q) return;
+      g.answering = false;
+      if (++g.index >= g.total) showResult(); else render();
+    } }, t('next'));
+    feedback.appendChild(next);
+    return;
+  }
+  scheduleGameTask(g, () => { g.answering = false; g.index++; if (g.index >= g.total) showResult(); else render(); }, 1300);
 }
 
 /* ---------- PDF Quiz (multiple choice from PDF) ---------- */
@@ -1000,7 +1043,7 @@ function answerPdfQuiz(idx, q) {
     g.wrong++; g.combo = 0; state.stats.streak = 0;
     toast(t('wrongAnswer', { a: q.options[q.correct] }), 'danger');
   }
-  setTimeout(() => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1700);
+  scheduleGameTask(g, () => { g.index++; if (g.index >= g.total) showResult(); else render(); }, 1700);
 }
 
 /* =========================================================

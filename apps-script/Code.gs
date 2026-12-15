@@ -309,7 +309,14 @@ function validateUnit_(u) {
     return {
       pattern: str(g.pattern, 80),
       explanation: langs(g.explanation, 600),
-      examples: list(g.examples).map(function (ex) { return Object.assign({ ko: str(ex && ex.ko, 200) }, langs(ex, 200)); })
+      examples: list(g.examples).map(function (ex) {
+        const item = Object.assign({ ko: str(ex && ex.ko, 200) }, langs(ex, 200));
+        if (ex && str(ex.oxWrong, 200)) {
+          item.oxWrong = str(ex.oxWrong, 200);
+          item.oxReason = langs(ex.oxReason, 200);
+        }
+        return item;
+      })
         .filter(function (ex) { return ex.ko || Object.keys(ex).length > 1; })
     };
   }).filter(function (g) { return g.pattern || g.examples.length || Object.keys(g.explanation).length; });
@@ -319,6 +326,10 @@ function validateUnit_(u) {
     // 빈칸 채우기·문장 순서·OX 퀴즈는 예문으로 문제를 만든다
     if (g.examples.length === 0) errors.push(label + ': 예문이 하나 이상 있어야 해요.');
     g.examples.forEach(function (ex, j) {
+      if (ex.oxWrong) {
+        const tokens = function (s) { return s.replace(/[.!?,]/g, '').split(/\s+/).sort().join(' '); };
+        if (tokens(ex.ko) === tokens(ex.oxWrong)) errors.push(label + ' 예문 ' + (j + 1) + ': OX 오답은 어순이나 문장 부호만 바꾸면 안 돼요.');
+      }
       if (!ex.ko) errors.push(label + ' 예문 ' + (j + 1) + ': 한국어 문장이 비었어요.');
       if (!ex.en) errors.push(label + ' 예문 ' + (j + 1) + ': 영어 번역이 비었어요.');
       LANG_CODES.forEach(function (c) {

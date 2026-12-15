@@ -1655,3 +1655,17 @@ label {
     font-size: 3.6rem;
   }
 }
+
+/* 좁은 화면에서 긴 번역과 학생 이름이 옆 칸을 밀지 않도록 한다. */
+@media (max-width: 640px) {
+  .game-student, .game-title, .game-info, .stat-chip, .btn,
+  .match-card, .lm-item, .quiz-option, .ox-sentence, .panel {
+    min-width: 0;
+    max-width: 100%;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  #dictation-input { min-width: 0; }
+  .result-actions { flex-wrap: wrap; }
+}

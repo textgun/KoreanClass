@@ -268,6 +268,10 @@ test('단원 번호는 제목 앞 "9단원"에서 읽고, 화면에는 번호를
   const split = (t) => JSON.parse(JSON.stringify(fn('splitUnitTitle')(t)));
   assert.deepEqual(split('9단원 - 공원에서 산책했어요'), { num: 9, name: '공원에서 산책했어요' });
   assert.deepEqual(split('10단원 카페에서 주문해요'), { num: 10, name: '카페에서 주문해요' });
+  for (const title of ['3월에 만나요', '10시부터 공부해요', '2026년 계획']) {
+    assert.deepEqual(split(title), { num: null, name: title });
+  }
+  assert.deepEqual(split('9단원'), { num: 9, name: '9단원' });
   assert.deepEqual(split('카페에서 주문해요'), { num: null, name: '카페에서 주문해요' });
 });
 
@@ -312,8 +316,112 @@ test('학생 화면 코드에 한국어로 박힌 화면 문구가 남아 있지
     read(f).split('\n').forEach((line, i) => {
       if (/console\.(warn|error|log)\(|throw new Error\(/.test(line)) return;
       const code = line.replace(/^\s*\/\/.*$/, '').replace(/\s\/\/\s.*$/, '').replace(/^\s*\/?\*.*$/, '');
-      const left = code.replace(/'말이음'|'ㅁ'|\['었', '았', '였'\]|\(\?:단원\|단\)/g, '');
+      const left = code.replace(/'말이음'|'ㅁ'|\['었', '았', '였'\]|단원\(\?:|\[가-힣\]|\[을를\]|'[을를]'/g, '');
       assert.doesNotMatch(left, /[가-힣]/, `${f}:${i + 1} ${line.trim()}`);
     });
   }
+});
+
+test('이전 활동의 마지막 채점이 새 퀴즈를 종료하거나 시트에 기록하지 않는다', async () => {
+  const { ctx, state } = gameApp();
+  const jobs = [];
+  let sent = 0;
+  Object.assign(ctx, { setTimeout: fn => jobs.push(fn), showConfirm: async () => true,
+    recordResult() { sent++; } });
+  for (const activity of ['fillblank', 'pdfquiz', 'matching', 'linematch']) {
+    ctx.startActivity(activity);
+    const g = state.game;
+    g.index = g.total - 1;
+    const q = g.questions?.[g.index];
+    if (activity === 'fillblank') ctx.answerFillBlank(q.answer, q);
+    if (activity === 'pdfquiz') ctx.answerPdfQuiz(q.correct, q);
+    if (activity === 'matching') {
+      g.pairs = g.pairs.slice(0, 1);
+      ctx.selectMatchCard({ pair: 0, type: 'ko' });
+      ctx.selectMatchCard({ pair: 0, type: 'tr' });
+    }
+    if (activity === 'linematch') {
+      g.total = 1;
+      g.selectedLeft = g.selectedRight = { id: g.vocab[0].word };
+      ctx.tryLineMatch(g);
+    }
+    assert.ok(jobs.length);
+    await ctx.exitGame();
+    ctx.startActivity('quiz');
+    jobs.splice(0).forEach(fn => fn());
+    assert.equal(state.view, 'student-activity');
+    assert.equal(state.game.index, 0);
+    assert.equal(sent, 0);
+  }
+});
+
+test('종료 확인 중 만료된 채점은 취소 시 한 번만 이어진다', async () => {
+  const { ctx, state } = gameApp();
+  let run, close;
+  Object.assign(ctx, { setTimeout: fn => { run = fn; },
+    showConfirm: () => new Promise(resolve => { close = resolve; }) });
+  ctx.startActivity('fillblank');
+  const q = state.game.questions[0];
+  ctx.answerFillBlank(q.answer, q);
+  const exit = ctx.exitGame();
+  run();
+  assert.equal(state.game.index, 0);
+  close(false);
+  await exit;
+  assert.equal(state.game.index, 1);
+});
+
+test('OX는 어순을 바꾸지 않고 교사 오답 또는 목적격 조사 오류만 출제한다', () => {
+  const u = sampleUnit();
+  const ex = u.grammar[0].examples[0];
+  ex.oxWrong = '집에서 청소하요.';
+  const qs = fn('generateOXQuestions')(u);
+  const errors = qs.filter(q => !q.correct).map(q => q.sentence);
+  assert.equal(errors.length, 3);
+  assert.ok(errors.includes(ex.oxWrong));
+  assert.ok(errors.includes('도서관에서 책를 읽었어요.'));
+  assert.ok(errors.includes('친구을 만났어요.'));
+});
+
+test('마지막 짝과 연결을 맞히면 결과 전 진행률이 100%로 그려진다', () => {
+  for (const activity of ['matching', 'linematch']) {
+    const { ctx, state } = gameApp();
+    const bar = { style: {} };
+    ctx.$ = selector => selector === '.game-progress-bar' ? bar : null;
+    ctx.render = () => { bar.style.width = ctx.gameProgressPct(state.game) + '%'; };
+    ctx.setTimeout = () => assert.equal(bar.style.width, '100%');
+    ctx.initGame(activity);
+    const g = state.game;
+    g.total = 1;
+    if (activity === 'matching') {
+      g.pairs.length = 1;
+      ctx.selectMatchCard({ pair: 0, type: 'ko' });
+      ctx.selectMatchCard({ pair: 0, type: 'tr' });
+    } else {
+      g.selectedLeft = g.selectedRight = { id: g.vocab[0].word };
+      ctx.tryLineMatch(g);
+    }
+    assert.equal(bar.style.width, '100%');
+  }
+});
+
+test('OX 오답의 바른 문장과 선택 언어 해설을 읽고 다음을 누르면 한 번만 진행한다', () => {
+  const { ctx, state } = gameApp();
+  state.language = 'vi';
+  ctx.initGame('oxquiz');
+  const g = state.game;
+  const q = { correct: false, example: { ko: '책을 읽어요.', oxReason: { vi: 'Dùng 을.', en: 'Use 을.' } } };
+  g.questions[0] = q;
+  let panel;
+  const buttons = ctx.document.querySelector();
+  buttons.after = node => { panel = node; };
+  ctx.$ = () => buttons;
+  ctx.el = (tag, props, text) => ({ props, text, children: [], appendChild(node) { this.children.push(node); } });
+  ctx.answerOX(false, q);
+  assert.equal(g.index, 0);
+  assert.equal(panel.text, '✓ 책을 읽어요.');
+  assert.equal(panel.children[0].text, 'Dùng 을.');
+  const next = panel.children[1].props.onClick;
+  next(); next();
+  assert.equal(g.index, 1);
 });
