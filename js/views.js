@@ -226,7 +226,8 @@ function initGame(activity) {
     g.total = g.questions.length;
     g.timeLeft = 10;
   } else if (activity === 'matching') {
-    g.pairs = unit.vocabulary.slice(0, 6);
+    // 단원 단어 중 6개를 그때그때 고른다. 앞 6개로 고정하면 뒤 단어는 짝 맞추기에 나오지 않는다
+    g.pairs = shuffle(unit.vocabulary).slice(0, 6);
     g.matched = new Set();
     g.selected = [];
     g.total = g.pairs.length;
@@ -351,10 +352,9 @@ function renderStudentActivity() {
   gh.appendChild(el('button', { class: 'back-btn', onClick: exitGame }, '✕ 종료'));
   gh.appendChild(el('span', { class: 'game-title' }, ACTIVITIES[state.currentActivity].name));
   const progress = el('div', { class: 'game-progress' });
-  const pct = state.game.total ? Math.min(100, (state.game.index / state.game.total) * 100) : 0;
-  progress.appendChild(el('div', { class: 'game-progress-bar', style: `width:${pct}%` }));
+  progress.appendChild(el('div', { class: 'game-progress-bar', style: `width:${gameProgressPct(state.game)}%` }));
   gh.appendChild(progress);
-  gh.appendChild(el('div', { class: 'game-info' }, `${state.game.index}/${state.game.total} · ${state.game.score}점`));
+  gh.appendChild(el('div', { class: 'game-info' }, gameInfoText(state.game)));
   if (state.game.combo >= 3) gh.appendChild(el('div', { class: 'combo-display' }, `🔥 ${state.game.combo}x`));
   if (state.currentStudent) {
     gh.appendChild(el('div', { class: 'game-student' }, `🧑‍🎓 ${state.currentStudent}`));
@@ -369,6 +369,18 @@ function renderStudentActivity() {
   };
   if (map[state.currentActivity]) root.appendChild(map[state.currentActivity]());
   return root;
+}
+
+function gameProgressPct(g) { return g.total ? Math.min(100, (g.index / g.total) * 100) : 0; }
+function gameInfoText(g) { return `${g.index}/${g.total} · ${g.score}점`; }
+
+// 선잇기는 화면을 다시 그리면 그어 둔 선이 사라져서, 게임 바의 진행 막대와 점수만 고친다
+function refreshGameHeader() {
+  const g = state.game;
+  const bar = $('.game-progress-bar');
+  if (bar) bar.style.width = gameProgressPct(g) + '%';
+  const info = $('.game-info');
+  if (info) info.textContent = gameInfoText(g);
 }
 
 async function exitGame() {
@@ -537,10 +549,12 @@ function selectMatchCard(c) {
     const [a, b] = g.selected;
     if (a.pair === b.pair && a.type !== b.type) {
       g.matched.add(a.pair);
-      g.score += 20 + g.combo * 5; g.combo++; g.correct++; g.maxCombo = Math.max(g.maxCombo, g.combo);
+      g.index = g.matched.size;
+      const points = 20 + g.combo * 5;
+      g.score += points; g.combo++; g.correct++; g.maxCombo = Math.max(g.maxCombo, g.combo);
       addXP(15); state.stats.streak++;
       g.selected = [];
-      toast(`매칭! +${20 + g.combo * 5}`, 'success');
+      toast(`매칭! +${points}`, 'success');
       if (g.matched.size === g.pairs.length) { setTimeout(showResult, 600); return; }
       render();
     } else {
@@ -648,7 +662,7 @@ function renderLineMatchGame() {
     g.connections.forEach(conn => drawSVGLine(conn.leftEl, conn.rightEl, true));
   }, 50);
 
-  root.appendChild(el('p', { class: 'text-muted', style: 'text-align:center;margin-top:12px' },
+  root.appendChild(el('p', { class: 'text-muted', id: 'lm-progress', style: 'text-align:center;margin-top:12px' },
     `${g.connections.length}/${g.total} 완료`));
   return root;
 }
@@ -665,11 +679,13 @@ function tryLineMatch(g) {
     rEl.classList.remove('lm-selected-right'); rEl.classList.add('lm-matched');
     const line = drawSVGLine(lEl, rEl, true);
     g.connections.push({ id: g.selectedLeft.id, leftEl: lEl, rightEl: rEl, lineEl: line });
-    g.score += 20 + g.combo * 5; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.correct++;
+    g.index = g.connections.length;
+    const points = 20 + g.combo * 5;
+    g.score += points; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo); g.correct++;
     addXP(15); state.stats.streak++;
     const vocab = g.vocab.find(v => v.word === g.selectedLeft.id);
     if (vocab) speakKorean(vocab.word);
-    toast(`연결! +${20 + g.combo * 5}`, 'success');
+    toast(`연결! +${points}`, 'success');
     if (g.connections.length === g.total) { setTimeout(showResult, 700); return; }
   } else {
     // 오답
@@ -684,9 +700,9 @@ function tryLineMatch(g) {
     }, 600);
   }
   g.selectedLeft = null; g.selectedRight = null;
-  // progress 업데이트를 위해 re-render (선 유지)
-  const prog = document.querySelector('[class="text-muted"]');
+  const prog = $('#lm-progress');
   if (prog) prog.textContent = `${g.connections.length}/${g.total} 완료`;
+  refreshGameHeader();
   if (window.lucide) window.lucide.createIcons();
 }
 

@@ -152,3 +152,51 @@ test('문법 패턴 앞의 ~·-와 품사 자리표(N·V)를 떼고 그 문법�
   assert.equal(find(['빵을', '먹고', '싶어요'], 'V-고 싶어요 (바람)'), 1);
   assert.equal(find(['집에서', '쉬어요'], '~에서 (장소)'), 0);
 });
+
+// 게임 함수가 부르는 화면 도구를 가짜로 바꿔 끼운다. 알림 문구는 toasts에 모인다
+function gameApp() {
+  const app = loadApp();
+  const toasts = [];
+  const fakeEl = () => ({ classList: { add() {}, remove() {} }, style: {}, textContent: '' });
+  Object.assign(app.ctx, { render() {}, toast(m) { toasts.push(m); }, window: {},
+    document: { querySelector: fakeEl, querySelectorAll: () => [], getElementById: () => null } });
+  const state = app.get('state');
+  state.units = [sampleUnit()];
+  state.currentUnitId = state.units[0].id;
+  return { ...app, state, toasts, lastPoints: () => Number(toasts.at(-1).match(/\+(\d+)/)[1]) };
+}
+
+test('짝 맞추기는 단원 단어 중 6개를 그때그때 고른다', () => {
+  const { get, state } = gameApp();
+  const firstSix = new Set(unit.vocabulary.slice(0, 6).map(v => v.word));
+  let sawOther = false;
+  for (let i = 0; i < 40 && !sawOther; i++) {
+    get('initGame')('matching');
+    assert.equal(state.game.pairs.length, 6);
+    sawOther = state.game.pairs.some(v => !firstSix.has(v.word));
+  }
+  assert.ok(sawOther);
+});
+
+test('짝 맞추기·선잇기는 맞힐 때마다 진행 수가 오르고, 점수 알림이 실제로 더한 점수와 같다', () => {
+  const { ctx, get, state, lastPoints } = gameApp();
+  get('initGame')('matching');
+  let g = state.game;
+  for (let i = 0; i < 3; i++) {
+    const before = g.score;
+    ctx.selectMatchCard({ pair: i, type: 'ko' });
+    ctx.selectMatchCard({ pair: i, type: 'tr' });
+    assert.equal(g.index, i + 1);
+    assert.equal(lastPoints(), g.score - before);
+  }
+  get('initGame')('linematch');
+  g = state.game;
+  for (let i = 0; i < 3; i++) {
+    const before = g.score;
+    g.selectedLeft = { id: g.vocab[i].word };
+    g.selectedRight = { id: g.vocab[i].word };
+    ctx.tryLineMatch(g);
+    assert.equal(g.index, i + 1);
+    assert.equal(lastPoints(), g.score - before);
+  }
+});
