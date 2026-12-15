@@ -34,7 +34,7 @@ function render() {
 
 function renderTopbar() {
   const bar = el('div', { class: 'topbar' });
-  bar.appendChild(el('div', { class: 'logo' }, [el('span', { class: 'brand-icon', 'aria-hidden': 'true' }, 'ㅁ'), '말이음', el('span', { class: 'brand-sub' }, t('brandSub'))]));
+  bar.appendChild(el('div', { class: 'logo' }, [el('span', { class: 'brand-icon', 'aria-hidden': 'true' }, 'ㅁ'), '말이음', el('span', { class: 'brand-sub' }, BRAND_SUB)]));
   const statsRow = el('div', { class: 'stats-row' });
 
   // 단원 화면에는 "← 단원 목록"이 있어 홈 버튼을 또 두지 않는다

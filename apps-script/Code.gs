@@ -25,10 +25,10 @@ function doGet(e) {
   if (p.units) return studentUnits_('');
   if (isOwner_()) {
     return HtmlService.createHtmlOutputFromFile('Teacher')
-      .setTitle('한국어 수업 · 선생님')
+      .setTitle('말이음 - 신길한국어센터 · 선생님')
       .addMetaTag('viewport', 'width=device-width, initial-scale=1');
   }
-  return reply('KoreanClass 결과 수신기가 작동 중입니다.');
+  return reply('말이음 - 신길한국어센터 결과 수신기가 작동 중입니다.');
 }
 
 function doPost(e) {

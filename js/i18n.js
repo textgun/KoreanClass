@@ -4,7 +4,7 @@
 
 const STRINGS = {
   en: {
-    brandSub: 'Korean class', unitList: 'Unit list', changeName: 'Change name',
+    unitList: 'Unit list', changeName: 'Change name',
     chooseLanguage: 'Choose language', close: 'Close', cancel: 'Cancel', ok: 'OK', save: 'Save',
     welcome: 'Welcome', namePrompt: 'What is your name?',
     nameHelp: 'Your teacher sees your study records under this name.',
@@ -46,7 +46,7 @@ const STRINGS = {
     badge_perfect: 'Perfectionist', badge_combo10: '🔥 10 in a row', badge_xp500: '⭐ 500 XP', badge_level5: '🏆 Reached Lv.5'
   },
   zh: {
-    brandSub: '韩语课', unitList: '单元列表', changeName: '修改名字',
+    unitList: '单元列表', changeName: '修改名字',
     chooseLanguage: '选择语言', close: '关闭', cancel: '取消', ok: '确定', save: '保存',
     welcome: '欢迎', namePrompt: '你叫什么名字？',
     nameHelp: '老师会用这个名字查看你的学习记录。',
@@ -88,7 +88,7 @@ const STRINGS = {
     badge_perfect: '完美主义者', badge_combo10: '🔥 连对 10 题', badge_xp500: '⭐ 500 XP', badge_level5: '🏆 达到 Lv.5'
   },
   ja: {
-    brandSub: '韓国語クラス', unitList: 'ユニット一覧', changeName: '名前を変更',
+    unitList: 'ユニット一覧', changeName: '名前を変更',
     chooseLanguage: '言語を選択', close: '閉じる', cancel: 'キャンセル', ok: 'OK', save: '保存',
     welcome: 'ようこそ', namePrompt: 'お名前は？',
     nameHelp: '先生はこの名前で学習記録を確認します。',
@@ -130,7 +130,7 @@ const STRINGS = {
     badge_perfect: '完璧主義者', badge_combo10: '🔥 10連続', badge_xp500: '⭐ 500 XP', badge_level5: '🏆 Lv.5 達成'
   },
   th: {
-    brandSub: 'ชั้นเรียนภาษาเกาหลี', unitList: 'รายการบทเรียน', changeName: 'เปลี่ยนชื่อ',
+    unitList: 'รายการบทเรียน', changeName: 'เปลี่ยนชื่อ',
     chooseLanguage: 'เลือกภาษา', close: 'ปิด', cancel: 'ยกเลิก', ok: 'ตกลง', save: 'บันทึก',
     welcome: 'ยินดีต้อนรับ', namePrompt: 'คุณชื่ออะไร',
     nameHelp: 'ครูจะดูบันทึกการเรียนของคุณจากชื่อนี้',
@@ -172,7 +172,7 @@ const STRINGS = {
     badge_perfect: 'นักสมบูรณ์แบบ', badge_combo10: '🔥 ถูกติดกัน 10 ข้อ', badge_xp500: '⭐ 500 XP', badge_level5: '🏆 ถึง Lv.5'
   },
   es: {
-    brandSub: 'Clase de coreano', unitList: 'Lista de unidades', changeName: 'Cambiar nombre',
+    unitList: 'Lista de unidades', changeName: 'Cambiar nombre',
     chooseLanguage: 'Elegir idioma', close: 'Cerrar', cancel: 'Cancelar', ok: 'Aceptar', save: 'Guardar',
     welcome: 'Hola', namePrompt: '¿Cómo te llamas?',
     nameHelp: 'Tu profesor verá tu progreso con este nombre.',
@@ -214,7 +214,7 @@ const STRINGS = {
     badge_perfect: 'Perfeccionista', badge_combo10: '🔥 10 seguidas', badge_xp500: '⭐ 500 XP', badge_level5: '🏆 Lv.5 alcanzado'
   },
   vi: {
-    brandSub: 'Lớp tiếng Hàn', unitList: 'Danh sách bài học', changeName: 'Đổi tên',
+    unitList: 'Danh sách bài học', changeName: 'Đổi tên',
     chooseLanguage: 'Chọn ngôn ngữ', close: 'Đóng', cancel: 'Hủy', ok: 'Đồng ý', save: 'Lưu',
     welcome: 'Chào mừng', namePrompt: 'Bạn tên là gì?',
     nameHelp: 'Giáo viên sẽ xem kết quả học của bạn theo tên này.',
@@ -256,7 +256,7 @@ const STRINGS = {
     badge_perfect: 'Người cầu toàn', badge_combo10: '🔥 Đúng 10 câu liên tiếp', badge_xp500: '⭐ 500 XP', badge_level5: '🏆 Đạt Lv.5'
   },
   ne: {
-    brandSub: 'कोरियाली कक्षा', unitList: 'पाठ सूची', changeName: 'नाम बदल्नुहोस्',
+    unitList: 'पाठ सूची', changeName: 'नाम बदल्नुहोस्',
     chooseLanguage: 'भाषा छान्नुहोस्', close: 'बन्द गर्नुहोस्', cancel: 'रद्द गर्नुहोस्', ok: 'ठीक छ', save: 'सुरक्षित गर्नुहोस्',
     welcome: 'स्वागत छ', namePrompt: 'तपाईंको नाम के हो?',
     nameHelp: 'शिक्षकले यही नामबाट तपाईंको अध्ययन रेकर्ड हेर्नुहुन्छ।',
@@ -298,7 +298,7 @@ const STRINGS = {
     badge_perfect: 'पूर्णतावादी', badge_combo10: '🔥 लगातार 10 सही', badge_xp500: '⭐ 500 XP', badge_level5: '🏆 Lv.5 पुगियो'
   },
   hi: {
-    brandSub: 'कोरियाई कक्षा', unitList: 'पाठ सूची', changeName: 'नाम बदलें',
+    unitList: 'पाठ सूची', changeName: 'नाम बदलें',
     chooseLanguage: 'भाषा चुनें', close: 'बंद करें', cancel: 'रद्द करें', ok: 'ठीक है', save: 'सहेजें',
     welcome: 'स्वागत है', namePrompt: 'आपका नाम क्या है?',
     nameHelp: 'शिक्षक इसी नाम से आपकी पढ़ाई का रिकॉर्ड देखेंगे।',
