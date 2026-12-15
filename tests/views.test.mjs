@@ -1,7 +1,7 @@
 // 활동 목록·진도 계산·문제 만들기를 9단원으로 검사하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadApp, sampleUnit } from './helpers.mjs';
+import { loadApp, sampleUnit, read } from './helpers.mjs';
 
 const { get } = loadApp();
 const unit = sampleUnit();
@@ -235,4 +235,31 @@ test('게임 중 얻은 XP는 결과 화면에서 받고, 중간에 나가면 �
   ctx.showResult();
   assert.ok(g.xp > 0);
   assert.equal(state.stats.xp, start + g.xp);
+});
+
+test('발음은 브라우저 한국어 음성으로만 내고, 한국어 음성이 없으면 한 번만 알린다', () => {
+  assert.doesNotMatch(read('js/views.js'), /translate\.google/);
+  const { ctx, get, toasts } = gameApp();
+  const spoken = [];
+  let voices = [{ lang: 'en-US' }];
+  ctx.SpeechSynthesisUtterance = class { constructor(text) { this.text = text; } };
+  ctx.window = { speechSynthesis: { getVoices: () => voices, cancel() {}, speak: (u) => spoken.push(u) } };
+  ctx.speakKorean('공원');
+  ctx.speakKorean('공원');
+  assert.equal(spoken.length, 0);
+  assert.equal(toasts.length, 1);
+  voices = [{ lang: 'en-US' }, { lang: 'ko-KR', name: 'ko' }];
+  ctx.speakKorean('공원');
+  assert.equal(spoken.length, 1);
+  assert.equal(spoken[0].lang, 'ko-KR');
+  assert.equal(spoken[0].voice.name, 'ko');
+});
+
+test('받아쓰기는 제출한 답을 기억해 채점 뒤에도 보여 준다', () => {
+  const { ctx, get, state } = gameApp();
+  get('initGame')('dictation');
+  const g = state.game;
+  ctx.checkDictation(g, g.cards[0], { value: ' 틀린 답 ' });
+  assert.equal(g.answer, '틀린 답');
+  assert.equal(g.revealed, true);
 });

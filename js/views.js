@@ -569,33 +569,31 @@ function selectMatchCard(c) {
   } else render();
 }
 
-/* ---------- TTS 발음 엔진 (Web Speech + Google Translate 폴백) ---------- */
-function speakKorean(word) {
-  if ('speechSynthesis' in window) {
-    try {
-      window.speechSynthesis.cancel();
-      const utt = new SpeechSynthesisUtterance(word);
-      utt.lang = 'ko-KR';
-      utt.rate = 0.85;
-      const voices = window.speechSynthesis.getVoices();
-      const ko = voices.find(v => v.lang.startsWith('ko'));
-      if (ko) utt.voice = ko;
-      utt.onerror = () => ttsGoogleFallback(word);
-      let t = setTimeout(() => {
-        if (!window.speechSynthesis.speaking) { window.speechSynthesis.cancel(); ttsGoogleFallback(word); }
-      }, 1200);
-      utt.onstart = () => clearTimeout(t);
-      window.speechSynthesis.speak(utt);
-      return;
-    } catch (e) {}
-  }
-  ttsGoogleFallback(word);
+/* ---------- 발음 (브라우저 음성) ---------- */
+// 비공식 구글 번역 주소는 막히거나 바뀌어도 알 수 없어 쓰지 않는다.
+// 한국어 음성이 없는 기기에서는 이유를 한 번만 알려 준다
+let koreanVoiceWarned = false;
+function warnNoKoreanVoice() {
+  if (koreanVoiceWarned) return;
+  koreanVoiceWarned = true;
+  toast('이 기기에서는 한국어 발음을 들을 수 없어요', 'danger');
 }
-function ttsGoogleFallback(word) {
-  try {
-    const url = `https://translate.google.com/translate_tts?ie=UTF-8&tl=ko&client=tw-ob&q=${encodeURIComponent(word)}`;
-    new Audio(url).play().catch(() => {});
-  } catch (e) {}
+function speakKorean(word) {
+  const synth = window.speechSynthesis;
+  if (!synth || typeof SpeechSynthesisUtterance === 'undefined') { warnNoKoreanVoice(); return; }
+  const voices = synth.getVoices();
+  const ko = voices.find(v => /^ko/i.test(v.lang));
+  // 음성 목록을 아직 못 받았으면(빈 목록) 언어만 정해 두고 브라우저에 맡긴다
+  if (voices.length && !ko) { warnNoKoreanVoice(); return; }
+  synth.cancel();
+  const utt = new SpeechSynthesisUtterance(word);
+  utt.lang = 'ko-KR';
+  utt.rate = 0.85;
+  if (ko) utt.voice = ko;
+  utt.onerror = (e) => {
+    if (['language-unavailable', 'voice-unavailable', 'synthesis-unavailable'].includes(e.error)) warnNoKoreanVoice();
+  };
+  synth.speak(utt);
 }
 
 /* ---------- SVG 선잇기 ---------- */
@@ -759,6 +757,8 @@ function renderDictationGame() {
   const inputRow = el('div', { style: 'display:flex; gap:8px' });
   const inputEl = el('input', { type: 'text', id: 'dictation-input', placeholder: '한국어로 입력하세요', style: 'flex:1; font-size:1.1rem; padding:12px 14px; border:2px solid var(--line-strong); border-radius:var(--radius-md); font-family:inherit' });
   inputEl.autocomplete = 'off';
+  // 제출한 답은 채점 뒤에도 입력칸에 남겨 정답과 견줘 볼 수 있게 한다
+  inputEl.value = g.answer || '';
 
   if (g.revealed) {
     inputEl.style.borderColor = g.lastCorrect ? 'var(--green)' : 'var(--danger)';
@@ -795,6 +795,7 @@ function checkDictation(g, card, inputEl) {
   if (!userText) { toast('답을 입력하세요', 'danger'); return; }
   const sanitize = t => t.replace(/[.,?!]/g, '').replace(/\s/g, '');
   const correct = sanitize(userText) === sanitize(card.word);
+  g.answer = userText;
   g.revealed = true;
   g.lastCorrect = correct;
   if (correct) {
