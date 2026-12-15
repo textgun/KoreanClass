@@ -336,10 +336,12 @@ function generateOXQuestions(unit) {
   unit.grammar.forEach(g => {
     (g.examples || []).forEach(ex => {
       qs.push({ sentence: ex.ko, example: ex, correct: true });
-      const words = ex.ko.split(' ');
+      // 문장 끝 부호는 떼고 섞은 뒤 다시 끝에 붙인다. 낱말에 붙은 채 섞으면 "만났어요. 친구를"처럼 마침표 자리로 답이 보인다
+      const [, body, end] = ex.ko.trim().match(/^(.*?)([.?!]*)$/);
+      const words = body.split(/\s+/);
       if (words.length >= 2) {
-        const shuffled = shuffle([...words]).join(' ');
-        if (shuffled !== ex.ko) qs.push({ sentence: shuffled, example: ex, correct: false });
+        const shuffled = shuffle([...words]).join(' ') + end;
+        if (shuffled !== ex.ko.trim()) qs.push({ sentence: shuffled, example: ex, correct: false });
       }
     });
   });

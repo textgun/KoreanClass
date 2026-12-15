@@ -200,3 +200,13 @@ test('짝 맞추기·선잇기는 맞힐 때마다 진행 수가 오르고, 점�
     assert.equal(lastPoints(), g.score - before);
   }
 });
+
+test('OX 틀린 문장은 끝 부호가 문장 끝에 그대로 있어 부호 자리로 답이 보이지 않는다', () => {
+  for (let i = 0; i < 20; i++) {
+    for (const q of fn('generateOXQuestions')(unit)) {
+      const end = q.example.ko.match(/[.?!]*$/)[0];
+      assert.ok(q.sentence.endsWith(end));
+      assert.doesNotMatch(q.sentence.slice(0, q.sentence.length - end.length), /[.?!]/);
+    }
+  }
+});
