@@ -854,6 +854,15 @@ function langGrid(obj, key, opts) {
     field(m, l.code, { placeholder: l.code === 'en' && opts.enRequired ? 'English (꼭 넣기)' : l.name, multiline: opts.multiline, rows: opts.multiline ? 2 : null })
   ])));
 }
+// 문장 순서 게임이 정답으로 받을 다른 어순. 한 줄에 한 문장씩 적고 ex.orders 배열로 둔다
+function ordersField(ex) {
+  return el('textarea', {
+    rows: 2, maxlength: 1000, 'aria-label': '다른 맞는 어순',
+    placeholder: '한 줄에 한 문장씩. 예문 낱말을 그대로 두고 순서만 바꿔 써요. (예: 책을 도서관에서 읽었어요.)',
+    value: (ex.orders || []).join('\n'),
+    oninput: (e) => { ex.orders = e.target.value.split('\n').map(s => s.trim()).filter(Boolean); markEdited(); }
+  });
+}
 function changeList(fn) {
   return () => { fn(); markEdited(); render(); };
 }
@@ -1017,6 +1026,10 @@ function renderEditor() {
         field(ex, 'oxWrong', { placeholder: '문법이 틀린 한국어 문장', maxlength: 200 }),
         el('div', { class: 'sub' }, '왜 틀렸는지 언어별 해설'),
         langGrid(ex, 'oxReason', {})
+      ]),
+      el('details', { style: 'grid-column: 1 / -1' }, [
+        el('summary', {}, '문장 순서에서 맞게 칠 다른 어순 (선택)'),
+        ordersField(ex)
       ])
     ]));
     gram.appendChild(el('div', { class: 'item' }, [

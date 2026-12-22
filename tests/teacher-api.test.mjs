@@ -258,3 +258,16 @@ test('OX 해설은 학생에게 전달하고 어순만 바꾼 오답은 저장�
   assert.equal(saved.oxReason.vi, ex.oxReason.vi);
   assert.equal(saved.oxWrong, ex.oxWrong);
 });
+
+test('문장 순서 다른 어순은 저장해 학생에게 주고, 예문과 낱말이 다르면 저장하지 않는다', () => {
+  const app = loadAppsScript();
+  const u = sampleUnit();
+  const ex = u.grammar[1].examples[0];
+  ex.orders = ['책을 도서관에서 읽었어요', '책을 도서관에서 봤어요.'];
+  assert.throws(() => app.get('teacherSaveUnit')(u), /다른 어순.*봤어요/);
+  ex.orders = ['책을 도서관에서 읽었어요.', '  '];
+  app.get('teacherSaveUnit')(u);
+  const saved = JSON.parse(units(app)).units[0].grammar;
+  assert.deepEqual(saved[1].examples[0].orders, ['책을 도서관에서 읽었어요.']);
+  assert.equal(saved[0].examples[0].orders, undefined);
+});

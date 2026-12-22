@@ -322,6 +322,9 @@ function validateUnit_(u) {
           item.oxWrong = str(ex.oxWrong, 200);
           item.oxReason = langs(ex.oxReason, 200);
         }
+        // 문장 순서 게임이 정답으로 받을 다른 어순
+        const orders = list(ex && ex.orders).map(function (o) { return str(o, 200); }).filter(Boolean);
+        if (orders.length) item.orders = orders;
         return item;
       })
         .filter(function (ex) { return ex.ko || Object.keys(ex).length > 1; })
@@ -337,6 +340,11 @@ function validateUnit_(u) {
         const tokens = function (s) { return s.replace(/[.!?,]/g, '').split(/\s+/).sort().join(' '); };
         if (tokens(ex.ko) === tokens(ex.oxWrong)) errors.push(label + ' 예문 ' + (j + 1) + ': OX 오답은 어순이나 문장 부호만 바꾸면 안 돼요.');
       }
+      // 학생은 예문 낱말 카드(문장 끝 부호만 뗀 것)로 문장을 만든다. 낱말이 하나라도 다르면 그 어순은 만들 수 없다
+      const cards = function (s) { return s.replace(/[.?!]+$/, '').trim().split(/\s+/).sort().join(' '); };
+      (ex.orders || []).forEach(function (o) {
+        if (cards(o) !== cards(ex.ko)) errors.push(label + ' 예문 ' + (j + 1) + ': 다른 어순은 예문 낱말을 빠짐없이 한 번씩만 써야 해요. (' + o + ')');
+      });
       if (!ex.ko) errors.push(label + ' 예문 ' + (j + 1) + ': 한국어 문장이 비었어요.');
       if (!ex.en) errors.push(label + ' 예문 ' + (j + 1) + ': 영어 번역이 비었어요.');
       LANG_CODES.forEach(function (c) {

@@ -480,3 +480,22 @@ test('문장 순서 낱말에는 끝 부호가 없고, 낱말을 다 놓으면 �
   g.placed = g.bank.slice();
   assert.deepEqual(marks().map(n => n.textContent), ['.']);
 });
+
+test('문장 순서는 원래 어순과 선생님이 넣은 다른 어순을 맞게 치고, 그 밖의 어순은 틀리게 친다', () => {
+  const { ctx, state } = domApp();
+  const ex = state.units[0].grammar[1].examples[0];
+  assert.equal(ex.ko, '도서관에서 책을 읽었어요.');
+  ex.orders = ['책을 도서관에서 읽었어요.'];
+  const judge = (order) => {
+    ctx.initGame('sentorder');
+    const g = state.game;
+    const q = g.questions.find(q => q.example === ex);
+    g.placed = order.split(' ').map(w => ({ w }));
+    ctx.submitSO(q);
+    return g.correct === 1;
+  };
+  assert.equal(judge('도서관에서 책을 읽었어요'), true);
+  assert.equal(judge('책을 도서관에서 읽었어요'), true);
+  assert.equal(judge('읽었어요 책을 도서관에서'), false);
+  assert.equal(judge('도서관에서 책을'), false);
+});

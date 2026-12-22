@@ -389,7 +389,9 @@ function generateSentenceOrderQuestions(unit) {
     (g.examples || []).forEach(ex => {
       const { body, end } = splitSentenceEnd(ex.ko);
       const words = body.split(' ');
-      if (words.length >= 3) qs.push({ words, end, answers: [body], original: ex.ko.trim(), example: ex });
+      // 선생님이 넣은 다른 맞는 어순(ex.orders)도 정답으로 받는다
+      const answers = [body, ...(ex.orders || []).map(o => splitSentenceEnd(o).body)];
+      if (words.length >= 3) qs.push({ words, end, answers, original: ex.ko.trim(), example: ex });
     });
   });
   return shuffle(qs).slice(0, Math.min(6, qs.length));
