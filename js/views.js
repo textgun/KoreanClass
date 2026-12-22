@@ -299,19 +299,32 @@ function generateQuizQuestions(vocab) {
   });
 }
 
-function findPatternBlankIdx(words, pattern) {
-  const forms = pattern.replace(/\s+\([^)]*\)\s*$/, '').split('/')
+// "~에서 (장소)"에서 띄어 쓴 괄호 설명을 뗀 패턴. "-아/어(요)"처럼 붙여 쓴 괄호는 패턴의 일부라 남긴다.
+// AI 초안이 닫는 괄호를 빠뜨린 "~ 주세요 (요청하다"도 뗀다
+function grammarPatternHead(pattern) {
+  return String(pattern || '').replace(/\s+\([^)]*\)?\s*$/, '').trim();
+}
+
+function patternForms(pattern) {
+  return grammarPatternHead(pattern).split('/')
     // "~ 주세요", "N 주세요", "N도", "V-고 싶어요"처럼 앞에 붙은 ~·-와 품사 자리표(N·V·A)는 뗀다
     .map(s => s.trim().replace(/^(?:[A-Z]+\s*)?[~-]?\s*/, '')).filter(Boolean);
-  // 과거형은 읽었어요·좋았어요처럼 어미 앞에 오거나 만났어요·했어요처럼 축약된다.
-  if (forms.some(f => ['었', '았', '였'].includes(f))) {
-    return words.findLastIndex(w => [...w].some(ch => {
-      const code = ch.charCodeAt(0) - 0xac00;
-      // 받침 ㅆ과 모음 ㅏ, ㅐ, ㅓ, ㅕ, ㅘ, ㅙ, ㅝ, ㅞ (있어요 등 제외)
-      return code >= 0 && code < 11172 && code % 28 === 20 &&
-        [0, 1, 4, 6, 9, 10, 14, 15].includes(Math.floor(code / 28) % 21);
-    }));
-  }
+}
+const isPastPattern = forms => forms.some(f => ['었', '았', '였'].includes(f));
+
+// 과거형은 읽었어요·좋았어요처럼 어미 앞에 오거나 만났어요·했어요처럼 축약된다. 그 글자의 자리(없으면 -1)
+function pastSyllableIdx(word) {
+  return [...word].findLastIndex(ch => {
+    const code = ch.charCodeAt(0) - 0xac00;
+    // 받침 ㅆ과 모음 ㅏ, ㅐ, ㅓ, ㅕ, ㅘ, ㅙ, ㅝ, ㅞ (있어요 등 제외)
+    return code >= 0 && code < 11172 && code % 28 === 20 &&
+      [0, 1, 4, 6, 9, 10, 14, 15].includes(Math.floor(code / 28) % 21);
+  });
+}
+
+function findPatternBlankIdx(words, pattern) {
+  const forms = patternForms(pattern);
+  if (isPastPattern(forms)) return words.findLastIndex(w => pastSyllableIdx(w) >= 0);
   for (const form of forms) {
     const parts = form.split(/\s+/);
     const idx = words.findIndex((word, i) => word.endsWith(parts[0]) &&
@@ -321,7 +334,21 @@ function findPatternBlankIdx(words, pattern) {
   return -1;
 }
 
+// 정답과 같은 조사·어미가 붙은 낱말인지 본다. 꼴이 다른 낱말을 보기로 두면 꼴만 보고 정답을 고른다.
+// 과거형은 ㅆ 글자 뒤(읽었어요의 '어요')가 같아야 하고, 다른 문법은 패턴의 꼴(을/를이면 둘 중 하나)로 끝나야 한다
+function sameEnding(answer, pattern) {
+  const forms = patternForms(pattern);
+  if (isPastPattern(forms)) {
+    const tail = w => { const i = pastSyllableIdx(w); return i < 0 ? null : [...w].slice(i + 1).join(''); };
+    const want = tail(answer);
+    return w => tail(w) === want;
+  }
+  const ends = forms.map(f => f.split(/\s+/)[0]);
+  return w => ends.some(end => w.endsWith(end));
+}
+
 function fillBlankCandidates(unit) {
+  // 보기는 예문에 실제로 쓰인 낱말에서만 고른다. 어휘 기본형(자전거를 타다·영화관)은 조사나 어미가 없어 오답이 티 난다
   const pool = new Set();
   const candidates = [];
   for (const g of unit.grammar) {
@@ -335,12 +362,11 @@ function fillBlankCandidates(unit) {
       const answer = words[idx];
       if (words.indexOf(answer) !== words.lastIndexOf(answer)) continue;
       tokens[idx] = '___' + tokens[idx].slice(answer.length);
-      candidates.push({ display: tokens.join(' '), answer, example, excluded: new Set(words) });
+      candidates.push({ display: tokens.join(' '), answer, example, excluded: new Set(words), fits: sameEnding(answer, g.pattern) });
     }
   }
-  for (const v of unit.vocabulary || []) if (v.word) pool.add(v.word);
-  return candidates.map(({ excluded, ...q }) => ({
-    ...q, distractors: [...pool].filter(w => !excluded.has(w))
+  return candidates.map(({ excluded, fits, ...q }) => ({
+    ...q, distractors: [...pool].filter(w => !excluded.has(w) && fits(w))
   })).filter(q => q.distractors.length > 0);
 }
 

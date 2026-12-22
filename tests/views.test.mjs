@@ -131,7 +131,9 @@ test('9단원 과거형과 장소 조사를 비우고 문장에 남은 단어는
   assert.deepEqual(qs.map(q => q.answer).sort().join(), ['집에서','회사에서','공원에서','읽었어요','좋았어요','만났어요'].sort().join());
   for (const q of qs) {
     assert.equal(q.display.replace('___', q.answer), q.example.ko);
-    assert.equal(new Set(q.options).size, 4);
+    // 장소 조사는 다른 예문의 '~에서' 낱말이 3개, 과거형은 다른 과거형 낱말이 2개라 보기가 4개·3개다
+    assert.equal(new Set(q.options).size, q.answer.endsWith('에서') ? 4 : 3);
+    assert.equal(q.options.length, new Set(q.options).size);
     const visible = q.display.replace(/[.,!?]/g, '').split(' ');
     assert.ok(q.options.every(w => !visible.includes(w)));
   }
@@ -424,4 +426,20 @@ test('OX 오답의 바른 문장과 선택 언어 해설을 읽고 다음을 누
   const next = panel.children[1].props.onClick;
   next(); next();
   assert.equal(g.index, 1);
+});
+
+test('빈칸 보기에 어휘 기본형이 없고, 오답도 정답과 같은 조사·어미가 붙은 낱말이다', () => {
+  const vocab = new Set(unit.vocabulary.map(v => v.word));
+  for (let i = 0; i < 10; i++) for (const q of fn('generateFillBlankQuestions')(unit)) {
+    assert.ok(q.options.every(o => !vocab.has(o)), q.options.join());
+    const wrong = q.options.filter(o => o !== q.answer);
+    if (q.answer.endsWith('에서')) assert.ok(wrong.every(o => o.endsWith('에서')), wrong.join());
+    else assert.ok(wrong.every(o => /[었았났]어요$/.test(o)), wrong.join());
+  }
+  // 을/를처럼 꼴이 둘인 조사는 같은 조사로 본다. 조사가 없는 서술어(읽어요·먹어요)는 보기에 나오지 않는다
+  const u = { vocabulary: [{ word: '사과' }], grammar: [{ pattern: 'N을/를 (목적)',
+    examples: ['책을 읽어요.', '사과를 먹어요.', '물을 마셔요.'].map(ko => ({ ko })) }] };
+  const qs = fn('generateFillBlankQuestions')(u);
+  assert.equal(qs.length, 3);
+  for (const q of qs) assert.deepEqual([...q.options].sort(), ['물을', '사과를', '책을']);
 });
