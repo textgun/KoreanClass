@@ -515,3 +515,15 @@ test('문법 칩과 문법 카드 제목에는 괄호 설명을 뗀 패턴만 �
   assert.deepEqual(texts('student-grammar-pattern'), ['~에서', '-었/았']);
   assert.deepEqual(texts('student-grammar-explanation'), unit.grammar.map(g => g.explanation.vi));
 });
+
+test('OX 버튼 두 개에 고른 언어로 이름이 붙는다', () => {
+  for (const lang of ['en', 'vi', 'hi']) {
+    const { ctx, get, state } = domApp();
+    state.language = lang;
+    ctx.initGame('oxquiz');
+    const buttons = findAll(ctx.renderOXGame(), n => n.tag === 'button');
+    const S = get('STRINGS')[lang];
+    assert.deepEqual(buttons.map(b => b.attrs['aria-label']), [S.oxSayO, S.oxSayX]);
+    assert.ok(S.oxSayO.startsWith('O') && S.oxSayX.startsWith('X'));
+  }
+});

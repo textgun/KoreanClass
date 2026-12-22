@@ -1017,11 +1017,11 @@ function renderOXGame() {
   
   const btns = el('div', { class: 'ox-buttons', id: 'oxbtns' });
 
-  const oBtn = el('button', { class: 'ox-btn o', style: 'display:flex; align-items:center; justify-content:center;', onClick: () => answerOX(true, q) });
+  const oBtn = el('button', { class: 'ox-btn o', 'aria-label': t('oxSayO'), style: 'display:flex; align-items:center; justify-content:center;', onClick: () => answerOX(true, q) });
   oBtn.appendChild(el('i', { 'data-lucide': 'check', style: 'width:48px; height:48px; color:#fff;' }));
   btns.appendChild(oBtn);
   
-  const xBtn = el('button', { class: 'ox-btn x', style: 'display:flex; align-items:center; justify-content:center;', onClick: () => answerOX(false, q) });
+  const xBtn = el('button', { class: 'ox-btn x', 'aria-label': t('oxSayX'), style: 'display:flex; align-items:center; justify-content:center;', onClick: () => answerOX(false, q) });
   xBtn.appendChild(el('i', { 'data-lucide': 'x', style: 'width:48px; height:48px; color:#fff;' }));
   btns.appendChild(xBtn);
   
