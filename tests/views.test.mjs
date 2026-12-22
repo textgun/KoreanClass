@@ -499,3 +499,19 @@ test('문장 순서는 원래 어순과 선생님이 넣은 다른 어순을 맞
   assert.equal(judge('읽었어요 책을 도서관에서'), false);
   assert.equal(judge('도서관에서 책을'), false);
 });
+
+test('문법 칩과 문법 카드 제목에는 괄호 설명을 뗀 패턴만 보이고, 설명은 고른 언어로 보인다', () => {
+  const head = fn('grammarPatternHead');
+  assert.equal(head('~에서 (장소)'), '~에서');
+  assert.equal(head('-었/았 (과거형)'), '-었/았');
+  assert.equal(head('~ 주세요 (요청하다'), '~ 주세요');
+  assert.equal(head('-아/어(요)'), '-아/어(요)');
+  assert.equal(head('-(으)세요'), '-(으)세요');
+  const { ctx, state } = domApp();
+  state.language = 'vi';
+  const root = ctx.renderStudentUnit();
+  const texts = cls => findAll(root, n => n.className === cls).map(n => n.textContent);
+  assert.deepEqual(texts('grammar-chip'), ['~에서', '-었/았']);
+  assert.deepEqual(texts('student-grammar-pattern'), ['~에서', '-었/았']);
+  assert.deepEqual(texts('student-grammar-explanation'), unit.grammar.map(g => g.explanation.vi));
+});

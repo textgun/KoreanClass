@@ -164,7 +164,7 @@ function renderStudentUnit() {
       el('div', {}, [
         el('p', { class: 'eyebrow' }, t('grammarNote')),
         el('h3', {}, t('todaysGrammar')),
-        el('div', { class: 'grammar-chips' }, unit.grammar.map(g => el('span', { class: 'grammar-chip' }, g.pattern)))
+        el('div', { class: 'grammar-chips' }, unit.grammar.map(g => el('span', { class: 'grammar-chip' }, grammarPatternHead(g.pattern))))
       ]),
       el('span', { class: 'grammar-toggle' }, [
         el('span', { class: 'when-closed' }, t('showExplanation')),
@@ -173,9 +173,10 @@ function renderStudentUnit() {
       ])
     ]));
 
+    // 패턴 뒤 괄호 설명("(장소)")은 한국어뿐이라 떼고, 뜻은 학생 언어로 된 설명(explanation)이 맡는다
     unit.grammar.forEach(g => {
       const card = el('div', { class: 'student-grammar-card' });
-      card.appendChild(el('div', { class: 'student-grammar-pattern' }, g.pattern));
+      card.appendChild(el('div', { class: 'student-grammar-pattern' }, grammarPatternHead(g.pattern)));
       const expl = getTranslation(g.explanation);
       if (expl) card.appendChild(el('div', { class: 'student-grammar-explanation' }, expl));
       if (g.examples && g.examples.length > 0) {
