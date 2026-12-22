@@ -72,3 +72,21 @@ test('입문 목록·교재 화면과 세 활동을 그리며 연속 탭과 결�
   }
   assert.equal(recorded,3);
 });
+
+test('13과 글자 조합은 자모 조합표에서 내서 모음 정답이 여러 가지이고, 정답이 한 가지뿐인 과가 없다',()=>{
+  const table = get('PRIMER_TABLE');
+  assert.equal(table.length,140);
+  const u13 = units.find(u=>u.number===13);
+  const vowels = new Set();
+  for(let i=0;i<5;i++) for(const q of ctx.primerQuestions(u13,'blocks')){
+    assert.ok(table.includes(q.item));
+    vowels.add(q.answer);
+  }
+  assert.ok(vowels.size>=4,[...vowels].join());
+  assert.ok([...vowels].every(v=>'ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ'.includes(v)));
+  for(const u of units){
+    const answers = new Set();
+    for(let i=0;i<5;i++) ctx.primerQuestions(u,'blocks').forEach(q=>answers.add(q.answer));
+    assert.ok(answers.size>=2,u.title);
+  }
+});

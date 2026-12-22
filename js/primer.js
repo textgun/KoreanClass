@@ -8,6 +8,10 @@ function splitBlock(ch) {
   if (n < 0 || n >= 11172) return [];
   return [INITIALS[Math.floor(n / 588)], MEDIALS[Math.floor(n / 28) % 21], FINALS[n % 28].trim()].filter(Boolean);
 }
+// 13과 자모 조합표(자음 14 × 모음 10). 교재 화면에 표로 그리고, 글자 문제도 여기서 낸다.
+// 13과 letters(가~하)는 모음이 모두 ㅏ라 모음 자리를 비우면 정답이 늘 ㅏ가 된다
+const PRIMER_TABLE = [...'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ'].flatMap(c => [...'ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ'].map(v =>
+  String.fromCharCode(0xac00 + (INITIALS.indexOf(c) * 21 + MEDIALS.indexOf(v)) * 28))).join('');
 
 const PRIMER_TEXT = {
   refreshUnits: 'Refresh units|刷新单元|単元を更新|โหลดบทเรียนใหม่|Actualizar unidades|Cập nhật bài học|पाठ ताजा गर्नुहोस्|पाठ अपडेट करें',
@@ -105,12 +109,7 @@ function primerGuide(unit) {
   box.appendChild(grid);
   if (unit.number === 13) {
     const table = el('div',{class:'primer-table'});
-    for (const c of 'ㄱㄴㄷㄹㅁㅂㅅㅇㅈㅊㅋㅌㅍㅎ') {
-      for (const v of 'ㅏㅑㅓㅕㅗㅛㅜㅠㅡㅣ') {
-        const ch = String.fromCharCode(0xac00 + (INITIALS.indexOf(c)*21 + MEDIALS.indexOf(v))*28);
-        table.appendChild(el('button',{class:'primer-tile',onClick:()=>speakKorean(ch)},ch));
-      }
-    }
+    for (const ch of PRIMER_TABLE) table.appendChild(el('button',{class:'primer-tile',onClick:()=>speakKorean(ch)},ch));
     box.appendChild(table);
   }
   if (unit.vocabulary.length) {
@@ -124,7 +123,7 @@ function primerGuide(unit) {
 
 function primerQuestions(unit, activity) {
   const pictures = activity === 'picture';
-  const items = pictures ? unit.vocabulary : [...unit.letters];
+  const items = pictures ? unit.vocabulary : [...(unit.number === 13 ? PRIMER_TABLE : unit.letters)];
   return shuffle(items).slice(0,8).map(item => {
     const parts = pictures ? [] : splitBlock(item);
     const pos = Math.min(unit.focus, parts.length - 1);
