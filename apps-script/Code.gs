@@ -11,6 +11,9 @@ const UNIT_SHEET = '단원';
 const UNIT_HEADERS = ['id', '제목', '난이도', '내용(JSON)'];
 // 시트 한 칸은 5만 자까지 들어간다
 const UNIT_JSON_MAX = 45000;
+// 선생님 페이지에서 바꾼 것을 한 줄씩 남긴다. admin 페이지(Admin.gs)가 이 탭을 읽는다
+const LOG_SHEET = '작업 기록';
+const LOG_HEADERS = ['시각', '작업', '대상', '자세히'];
 // js/config.js의 LANGS·LEVELS와 같아야 한다
 const LANG_CODES = ['en', 'zh', 'ja', 'th', 'es', 'vi', 'ne', 'hi'];
 const LEVEL_CODES = ['basic', 'intermediate', 'advanced', 'master'];
@@ -128,6 +131,7 @@ function teacherSaveUnit(input) {
       units.push(unit);
     }
     writeUnits_(units);
+    logWork_(i >= 0 ? '단원 수정' : '단원 추가', unit.title, unit.id);
     return { unit: unit, units: units };
   });
 }
@@ -135,8 +139,11 @@ function teacherSaveUnit(input) {
 function teacherDeleteUnit(id) {
   requireOwner_();
   return withLock_(function () {
-    const units = readUnits_().filter(function (u) { return u.id !== id; });
+    const all = readUnits_();
+    const gone = all.find(function (u) { return u.id === id; });
+    const units = all.filter(function (u) { return u.id !== id; });
     writeUnits_(units);
+    if (gone) logWork_('단원 삭제', gone.title, gone.id);
     return units;
   });
 }
@@ -151,6 +158,7 @@ function teacherMoveUnit(id, delta) {
     if (i >= 0 && j >= 0 && j < units.length) {
       const t = units[i]; units[i] = units[j]; units[j] = t;
       writeUnits_(units);
+      logWork_('단원 순서', t.title, delta < 0 ? '위로' : '아래로');
     }
     return units;
   });
@@ -174,6 +182,7 @@ function teacherImportUnits(jsonText) {
       units.push(u);
     });
     writeUnits_(units);
+    logWork_('단원 가져오기', checked.length + '개', checked.map(function (u) { return u.title; }).join(', '));
     return { added: checked.length, units: units };
   });
 }
@@ -183,21 +192,34 @@ function teacherSaveSettings(s) {
   requireOwner_();
   s = s || {};
   const p = PropertiesService.getScriptProperties();
-  if (s.provider === 'claude' || s.provider === 'gemini') p.setProperty('AI_PROVIDER', s.provider);
-  [['claudeModel', 'CLAUDE_MODEL'], ['geminiModel', 'GEMINI_MODEL']].forEach(function (f) {
-    if (typeof s[f[0]] !== 'string') return;
-    const m = s[f[0]].trim();
-    if (!m) { p.deleteProperty(f[1]); return; }
-    if (!/^[A-Za-z0-9._-]{1,60}$/.test(m)) throw new Error('모델 이름에는 영문·숫자·. - _ 만 쓸 수 있어요: ' + m);
-    p.setProperty(f[1], m);
-  });
-  [['claudeKey', 'CLAUDE_KEY'], ['geminiKey', 'GEMINI_KEY']].forEach(function (f) {
-    if (s[f[0]] === null) { p.deleteProperty(f[1]); return; }
-    if (typeof s[f[0]] !== 'string' || !s[f[0]].trim()) return;
-    const k = s[f[0]].trim();
-    if (/\s/.test(k) || k.length > 300) throw new Error('API 키 모양이 아니에요. 공백 없이 한 줄로 붙여 넣으세요.');
-    p.setProperty(f[1], k);
-  });
+  // 작업 기록에는 바뀐 칸만 적는다. 키는 값 대신 바꿨는지 지웠는지만 적는다
+  const names = { AI_PROVIDER: '사용 AI', CLAUDE_MODEL: 'Claude 모델', GEMINI_MODEL: 'Gemini 모델', CLAUDE_KEY: 'Claude 키', GEMINI_KEY: 'Gemini 키' };
+  const before = {};
+  Object.keys(names).forEach(function (k) { before[k] = p.getProperty(k); });
+  try {
+    if (s.provider === 'claude' || s.provider === 'gemini') p.setProperty('AI_PROVIDER', s.provider);
+    [['claudeModel', 'CLAUDE_MODEL'], ['geminiModel', 'GEMINI_MODEL']].forEach(function (f) {
+      if (typeof s[f[0]] !== 'string') return;
+      const m = s[f[0]].trim();
+      if (!m) { p.deleteProperty(f[1]); return; }
+      if (!/^[A-Za-z0-9._-]{1,60}$/.test(m)) throw new Error('모델 이름에는 영문·숫자·. - _ 만 쓸 수 있어요: ' + m);
+      p.setProperty(f[1], m);
+    });
+    [['claudeKey', 'CLAUDE_KEY'], ['geminiKey', 'GEMINI_KEY']].forEach(function (f) {
+      if (s[f[0]] === null) { p.deleteProperty(f[1]); return; }
+      if (typeof s[f[0]] !== 'string' || !s[f[0]].trim()) return;
+      const k = s[f[0]].trim();
+      if (/\s/.test(k) || k.length > 300) throw new Error('API 키 모양이 아니에요. 공백 없이 한 줄로 붙여 넣으세요.');
+      p.setProperty(f[1], k);
+    });
+  } finally {
+    // 중간에 잘못된 칸이 있어도 그 앞 칸은 이미 저장됐다. 저장된 것은 빠짐없이 남긴다
+    const changes = Object.keys(names).filter(function (k) { return p.getProperty(k) !== before[k]; }).map(function (k) {
+      const v = p.getProperty(k);
+      return names[k] + ' ' + (/_KEY$/.test(k) ? (v ? '바꿈' : '지움') : (v || '기본값'));
+    });
+    if (changes.length) logWork_('AI 설정', '', changes.join(', '));
+  }
   return settingsView_();
 }
 
@@ -226,6 +248,17 @@ function withLock_(fn) {
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
   try { return fn(); } finally { lock.releaseLock(); }
+}
+
+// 시트마다 주인이 한 명이라 '누가'는 적지 않는다. 대상·자세히는 선생님이 넣은 글이라 수식으로 읽히지 않게 한다
+function logWork_(action, target, detail) {
+  const ss = SpreadsheetApp.getActiveSpreadsheet();
+  const sheet = ss.getSheetByName(LOG_SHEET) || ss.insertSheet(LOG_SHEET);
+  if (sheet.getLastRow() === 0) {
+    sheet.appendRow(LOG_HEADERS);
+    sheet.setFrozenRows(1);
+  }
+  sheet.appendRow([new Date(), action, text(target, 100), text(detail, 300)]);
 }
 
 function json_(obj) {
@@ -463,6 +496,7 @@ function teacherSaveMarkdown(markdown, level) {
     if (!sheet.getLastRow()) sheet.appendRow(['저장 시각','난이도','제목','Markdown (JSON)']);
     const name = heading ? heading[1].trim().slice(0,100) : '교재';
     sheet.appendRow([new Date().toISOString(),level,'MD · ' + name,body]);
+    logWork_('교재 저장', name, level);
     return sheet.getLastRow();
   });
 }
@@ -549,6 +583,7 @@ function teacherChangePicture(id, image, revision) {
     const row = [id,card[1],image || '',current+1];
     if (i < 0) sheet.appendRow(row);
     else sheet.getRange(i+2,1,1,4).setValues([row]);
+    logWork_(image ? '그림 교체' : '그림 되돌림', id + ' ' + card[1], '입문 ' + card[2] + '과');
     return current+1;
   });
 }
@@ -602,6 +637,7 @@ function teacherSaveAccess(name, ids, revision) {
     const row = [JSON.stringify(name),JSON.stringify(ids),revision+1];
     if (i < 0) sheet.appendRow(row);
     else sheet.getRange(i+2,1,1,3).setValues([row]);
+    logWork_('단원 공개', name || '모든 학생 기본값', ids === null ? '전체 공개' : ids === 'default' ? '기본값 따름' : ids.length + '개 단원');
     return {name,ids,revision:revision+1};
   });
 }
