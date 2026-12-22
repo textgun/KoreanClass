@@ -40,14 +40,14 @@ export function loadApp({ resultsUrl = '', fetch, localStorage = fakeLocalStorag
 // 테스트 기준 단원(9단원). 시트로 옮기기 전 content/units.js에 있던 것이다
 export const sampleUnit = () => JSON.parse(read('tests/fixtures/sample-unit.json'));
 
-// apps-script/Code.gs를 가짜 Apps Script(tests/fake-apps-script.js) 위에 올린다.
+// apps-script/Code.gs를 가짜 Apps Script(tests/fake-apps-script.js) 위에 올린다. opts.file로 Admin.gs를 올릴 수도 있다.
 // opts.owner / opts.visitor로 스크립트 주인과 방문자 이메일을 정한다. 익명 방문자는 ''
 export function loadAppsScript(opts = {}) {
   const ctx = vm.createContext({});
   vm.runInContext(read('tests/fake-apps-script.js'), ctx);
   const env = vm.runInContext('makeFakeAppsScript', ctx)(opts);
   Object.assign(ctx, env.services);
-  vm.runInContext(read('apps-script/Code.gs'), ctx);
+  vm.runInContext(read(opts.file || 'apps-script/Code.gs'), ctx);
   const get = (expr) => vm.runInContext(expr, ctx);
   // vm 안에서 만든 값은 프로토타입이 달라 deepEqual이 실패한다. JSON으로 한 번 풀어 바깥 값으로 바꾼다
   const plain = (v) => JSON.parse(JSON.stringify(v));

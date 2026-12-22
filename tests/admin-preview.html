@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<!-- admin 화면을 로컬에서 보는 미리보기. 진짜 Code.gs로 가짜 선생님 시트를 채우고, 그 위에 진짜 Admin.gs와 Admin.html을 띄운다 -->
+<html lang="ko">
+<head><meta charset="UTF-8"><title>admin 화면 미리보기</title></head>
+<body>
+<script src="fake-apps-script.js"></script>
+<script>
+(async function () {
+  const get = async (path) => (await fetch(path, { cache: 'no-store' })).text();
+  const code = await get('../apps-script/Code.gs');
+  const sample = await get('fixtures/sample-unit.json');
+  const SERVICES = ['SpreadsheetApp', 'LockService', 'ContentService', 'HtmlService', 'Session', 'PropertiesService'];
+
+  // 선생님 시트 하나를 진짜 Code.gs로 채운다. Code.gs는 함수 안에서 돌려 Admin.gs와 이름이 섞이지 않게 한다
+  function teacherSheet() {
+    const env = makeFakeAppsScript();
+    const gs = new Function(...SERVICES, code + '\nreturn { doPost, teacherImportUnits, teacherSaveUnit, teacherSaveAccess, teacherSaveSettings, teacherMoveUnit };')
+      (...SERVICES.map((k) => env.services[k]));
+    return { env, gs };
+  }
+
+  // 김 선생님: 단원 둘, 학생 넷의 기록. 마지막 학생 이름은 화면이 HTML로 그리지 않는지 보려는 것이다
+  const a = teacherSheet();
+  a.gs.teacherImportUnits(sample);
+  const added = a.gs.teacherSaveUnit({ title: '10단원 - 시장에 가요', level: 'intermediate', vocabulary: [{ word: '시장', translations: { en: 'market' } }, { word: '사과', translations: { en: 'apple' } }] }).unit;
+  a.gs.teacherMoveUnit(added.id, -1);
+  a.gs.teacherSaveAccess('민지', ['intro:1', 'intro:2', added.id], 0);
+  a.gs.teacherSaveSettings({ provider: 'gemini', claudeKey: 'sk-ant-preview-0000' });
+  const names = ['민지', 'Tran Van An', 'Sita', '<img src=x onerror=alert(1)>'];
+  const acts = ['단어카드', '4지선다 퀴즈', 'OX 퀴즈', '빈칸 채우기'];
+  let n = 0;
+  names.forEach((name, i) => {
+    for (let k = 0; k < 6 - i; k++) {
+      a.gs.doPost({ postData: { contents: JSON.stringify({
+        id: 'p' + n++, student: name, studiedAt: new Date(Date.now() - (k * 2 + i) * 864e5).toISOString(),
+        unitTitle: '9단원 - 공원에서 산책했어요', activityName: acts[k % 4],
+        score: 50 + k * 10, correct: 5 + k, wrong: 5 - k, percent: 40 + k * 12, maxCombo: k
+      }) } });
+    }
+  });
+
+  // 박 선생님: 단원과 작업 기록만 있고 학생 기록은 없다 (학생 페이지가 아직 admin 시트로만 보낸다)
+  const b = teacherSheet();
+  b.gs.teacherSaveUnit({ title: '1단원 - 인사해요', vocabulary: [{ word: '안녕하세요', translations: { en: 'hello' } }] });
+
+  const ID_A = '1PreviewKimTeacherSheet0000000000000000';
+  const ID_B = '1PreviewParkTeacherSheet000000000000000';
+  const ID_C = '1PreviewNotSharedAnymore000000000000000';
+  const env = makeFakeAppsScript({
+    owner: 'admin@example.com', visitor: 'admin@example.com',
+    spreadsheets: { [ID_A]: { name: '김 선생님 수업 기록', sheets: a.env.sheets }, [ID_B]: { name: '박 선생님 반', sheets: b.env.sheets } },
+    // 최 선생님 시트는 공유가 끊긴 경우를 보려고 spreadsheets에 넣지 않는다
+    properties: { TEACHERS: JSON.stringify([{ name: '김 선생님', id: ID_A }, { name: '박 선생님', id: ID_B }, { name: '최 선생님', id: ID_C }]) }
+  });
+  Object.assign(window, env.services);
+  // 간접 eval로 올리면 Admin.gs의 const가 이 페이지 전역과 섞이지 않는다 (Admin.html에도 같은 이름이 있다)
+  (0, eval)(await get('../apps-script/Admin.gs'));
+
+  // google.script.run 흉내. 실제처럼 _로 끝나는 함수는 못 부르고, 값은 JSON으로 풀어 넘기며, Date가 섞이면 실패한다
+  const hasDate = (v) => v instanceof Date || (v && typeof v === 'object' && Object.values(v).some(hasDate));
+  function runner(ok, fail) {
+    return new Proxy({}, {
+      get(_, name) {
+        if (name === 'withSuccessHandler') return (f) => runner(f, fail);
+        if (name === 'withFailureHandler') return (f) => runner(ok, f);
+        return (...args) => setTimeout(() => {
+          try {
+            if (String(name).endsWith('_') || typeof window[name] !== 'function') throw new Error('부를 수 없는 함수: ' + String(name));
+            const out = window[name](...JSON.parse(JSON.stringify(args)));
+            if (hasDate(out)) throw new Error(String(name) + ': Date는 google.script.run으로 넘길 수 없습니다');
+            if (ok) ok(out === undefined ? undefined : JSON.parse(JSON.stringify(out)));
+          } catch (e) {
+            if (fail) fail(e);
+          }
+        }, 200);
+      }
+    });
+  }
+  window.google = { script: { run: runner() } };
+  // 미리보기에서 시트를 더 넣어 보려면 previewEnv.spreadsheets에 넣는다
+  window.previewEnv = env;
+
+  const html = await get('../apps-script/Admin.html');
+  document.open();
+  document.write(html);
+  document.close();
+  // 실제 배포에서는 Admin.gs의 addMetaTag가 넣어 주는 태그다
+  const vp = document.createElement('meta');
+  vp.name = 'viewport';
+  vp.content = 'width=device-width, initial-scale=1';
+  document.head.appendChild(vp);
+})();
+</script>
+</body>
+</html>

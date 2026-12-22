@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<!-- admin 페이지: 선생님 목록을 넣고 빼며, 선생님별 학생 기록·작업 기록·단원을 본다. Admin.gs의 doGet이 admin 계정에만 준다 -->
+<html lang="ko">
+<head>
+<base target="_top">
+<meta charset="UTF-8">
+<title>말이음 - 신길한국어센터 · admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800&display=swap" rel="stylesheet">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    /* 선생님 페이지(Teacher.html)와 같은 색 */
+    --paper: #faf6ee; --card: #fffdf8; --ink: #39251f; --muted: #7d6c62;
+    --line: #e5ded3; --line-strong: #b6a89c;
+    --green: #3f8065; --green-deep: #326852; --green-soft: #dbe9dd;
+    --yellow: #f9d65c; --yellow-soft: #fdf1c4; --accent-ink: #7a5a12;
+    --red: #a43a2b; --red-soft: #f6ddd6;
+    --radius: 14px;
+  }
+  body { font-family: 'Noto Sans KR', system-ui, sans-serif; background: var(--paper); color: var(--ink); font-size: 15px; line-height: 1.5; }
+  button, input { font: inherit; color: inherit; }
+  .wrap { max-width: 1100px; margin: 0 auto; padding: 0 20px 80px; }
+
+  header { position: sticky; top: 0; z-index: 10; background: var(--paper); border-bottom: 1px solid var(--line); }
+  header .wrap { display: flex; align-items: center; gap: 18px; padding-bottom: 0; min-height: 60px; }
+  .brand { word-break: keep-all; font-weight: 800; font-size: 1.1rem; display: flex; align-items: center; gap: 8px; }
+  .brand-icon { flex-shrink: 0; width: 30px; height: 30px; border-radius: 9px; background: var(--yellow); display: grid; place-items: center; font-weight: 900; }
+  .brand small { font-weight: 500; color: var(--muted); }
+  .tabs { display: flex; gap: 4px; flex-wrap: wrap; margin: 0 0 14px; }
+  .tabs button { border: 0; background: none; padding: 8px 14px; border-radius: 999px; cursor: pointer; font-weight: 700; color: var(--muted); }
+  .tabs button[aria-current="page"] { background: var(--ink); color: var(--paper); }
+  .grow { flex: 1; }
+
+  h2 { font-size: 1.35rem; font-weight: 800; overflow-wrap: anywhere; }
+  h3 { font-size: 1.05rem; font-weight: 800; margin-bottom: 6px; }
+  .muted { color: var(--muted); }
+  .small { font-size: 0.85rem; }
+  .bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 24px 0 14px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; margin-bottom: 14px; }
+  .card.flush { padding: 0; overflow-x: auto; }
+  .empty { text-align: center; color: var(--muted); padding: 36px 18px; }
+  .err { background: var(--red-soft); color: var(--red); border-radius: 10px; padding: 10px 14px; white-space: pre-wrap; margin: 10px 0; }
+  .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .row.end { justify-content: flex-end; }
+
+  .btn { border: 1px solid var(--line-strong); background: var(--card); border-radius: 10px; padding: 8px 14px; cursor: pointer; font-weight: 700; white-space: nowrap; }
+  .btn:hover:not(:disabled) { border-color: var(--ink); }
+  .btn:disabled { opacity: 0.45; cursor: default; }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn.primary:hover:not(:disabled) { background: var(--green-deep); }
+  .btn.danger { color: var(--red); }
+  .btn.small { padding: 4px 10px; font-size: 0.85rem; border-radius: 8px; }
+  .link { border: 0; background: none; color: var(--green-deep); font-weight: 700; cursor: pointer; text-decoration: underline; text-underline-offset: 3px; text-align: left; }
+  a { color: var(--green-deep); font-weight: 700; }
+
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 10px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: middle; }
+  th { font-size: 0.82rem; color: var(--muted); font-weight: 700; background: #f6f0e4; white-space: nowrap; }
+  /* 한글 이름이 글자마다 꺾이지 않게 낱말 단위로만 줄을 바꾼다. 넘치면 표 상자 안에서 옆으로 밀린다 */
+  td { word-break: keep-all; }
+  tbody tr:last-child td { border-bottom: 0; }
+  tr.clickable { cursor: pointer; }
+  tr.clickable:hover td { background: #f7f1e6; }
+  td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+  td.when { white-space: nowrap; }
+  td.err-cell { color: var(--red); }
+  .pct { display: inline-block; min-width: 52px; text-align: center; padding: 2px 8px; border-radius: 999px; font-weight: 700; font-size: 0.85rem; }
+  .pct.good { background: var(--green-soft); color: var(--green-deep); }
+  .pct.mid { background: var(--yellow-soft); color: var(--accent-ink); }
+  .pct.low { background: var(--red-soft); color: var(--red); }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip { display: inline-flex; gap: 6px; align-items: center; padding: 3px 10px; border-radius: 999px; background: #f1ebdf; font-size: 0.85rem; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 16px; }
+  .stat b { display: block; font-size: 1.3rem; }
+  .level { display: inline-block; padding: 1px 9px; border-radius: 999px; font-size: 0.78rem; font-weight: 700; border: 1px solid; white-space: nowrap; }
+
+  .add-form { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(200px, 3fr) auto; gap: 10px; align-items: end; }
+  label.f { display: grid; gap: 4px; font-weight: 700; font-size: 0.85rem; }
+  input[type=text] { width: 100%; border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 10px; background: #fff; }
+  input:focus { outline: 2px solid var(--yellow); border-color: var(--ink); }
+
+  #toast { position: fixed; left: 50%; bottom: 40px; transform: translateX(-50%); background: var(--ink); color: var(--paper); padding: 10px 18px; border-radius: 999px; font-weight: 700; opacity: 0; transition: opacity .2s; pointer-events: none; z-index: 40; max-width: 90vw; }
+  #toast.show { opacity: 1; }
+  .backdrop { position: fixed; inset: 0; background: rgba(57,37,31,.35); display: grid; place-items: center; z-index: 50; padding: 20px; }
+  .modal { background: var(--card); border-radius: var(--radius); padding: 20px; max-width: 440px; width: 100%; }
+  .modal p { white-space: pre-wrap; margin-bottom: 16px; }
+  .spinner { display: inline-block; width: 14px; height: 14px; border: 2px solid var(--line-strong); border-top-color: var(--ink); border-radius: 50%; animation: spin 0.8s linear infinite; vertical-align: -2px; margin-right: 6px; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  @media (max-width: 640px) {
+    .wrap { padding: 0 12px 80px; }
+    .add-form { grid-template-columns: 1fr; }
+    th, td { padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="modal"></div>
+<div id="toast"></div>
+
+<script>
+// 아래 스크립트가 시작부터 실패하면 빈 화면만 남는다. 그때는 이유를 화면에 적는다
+window.addEventListener('error', function (e) {
+  var app = document.getElementById('app');
+  if (app && !app.childNodes.length) app.textContent = 'admin 화면을 띄우지 못했어요. ' + (e.message || '');
+});
+</script>
+<script>
+// Apps Script가 이 페이지에 자기 스크립트를 함께 넣는다. 이름이 겹치지 않게 전부 함수 안에 둔다
+(function () {
+// Teacher.html의 LEVELS와 같다
+const LEVELS = [
+  { code: 'basic', name: '기초', color: '#326852' }, { code: 'intermediate', name: '중급', color: '#47739e' },
+  { code: 'advanced', name: '고급', color: '#ad5029' }, { code: 'master', name: '마스터', color: '#6a58a8' }
+];
+const RESULT_ROWS_MAX = 3000;   // Admin.gs와 같다
+const LOG_ROWS_MAX = 500;
+const SHEET_URL = 'https://docs.google.com/spreadsheets/d/';
+
+const S = {
+  loading: true, loadError: '', busy: false,
+  teachers: [],                 // adminLoad가 준 선생님별 요약
+  form: { name: '', url: '' }, formError: '',
+  teacher: null,                // 고른 선생님의 시트 id
+  detail: null, detailLoading: false, detailError: '',
+  tab: 'records',               // 선생님 화면의 'records' · 'log' · 'units'
+  student: null                 // 학생 기록에서 고른 학생 이름
+};
+
+/* ---------- 도우미 ----------
+   시트에서 온 값(학생 이름·단원 제목 등)은 누구나 넣을 수 있다. 모든 글은 글자 노드로만 넣고 innerHTML은 쓰지 않는다 */
+
+function el(tag, attrs, children) {
+  const n = document.createElement(tag);
+  for (const k in attrs || {}) {
+    const v = attrs[k];
+    if (v == null || v === false) continue;
+    if (k === 'class') n.className = v;
+    else if (k.startsWith('on')) n.addEventListener(k.slice(2), v);
+    else if (k === 'value' || k === 'disabled') n[k] = v;
+    else n.setAttribute(k, v === true ? '' : String(v));
+  }
+  [].concat(children == null ? [] : children).forEach(c => {
+    if (c == null || c === false) return;
+    n.appendChild(typeof c === 'object' ? c : document.createTextNode(String(c)));
+  });
+  return n;
+}
+
+function call(name, ...args) {
+  return new Promise((resolve, reject) => {
+    google.script.run.withSuccessHandler(resolve).withFailureHandler(reject)[name](...args);
+  });
+}
+const msg = (e) => String((e && e.message) || e).replace(/^(Error|Exception):\s*/, '');
+const pad = (n) => String(n).padStart(2, '0');
+
+function fmtDate(iso) {
+  if (!iso) return '-';
+  const d = new Date(iso);
+  if (isNaN(d)) return '-';
+  const y = d.getFullYear() !== new Date().getFullYear() ? d.getFullYear() + '. ' : '';
+  return `${y}${d.getMonth() + 1}. ${d.getDate()}. ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+function pct(p) {
+  return el('span', { class: 'pct ' + (p >= 80 ? 'good' : p >= 50 ? 'mid' : 'low') }, `${p}%`);
+}
+function levelChip(code) {
+  const l = LEVELS.find(x => x.code === code) || LEVELS[0];
+  return el('span', { class: 'level', style: `color:${l.color}; border-color:${l.color}66; background:${l.color}12` }, l.name);
+}
+// nums는 숫자 칸 번호. 머리줄도 오른쪽으로 맞춘다
+function table(heads, rows, nums) {
+  const head = el('tr', {}, heads.map((h, i) => el('th', { class: (nums || []).includes(i) ? 'num' : null }, h)));
+  return el('div', { class: 'card flush' }, el('table', {}, [el('thead', {}, head), el('tbody', {}, rows)]));
+}
+
+let toastTimer;
+function toast(text) {
+  const t = document.getElementById('toast');
+  t.textContent = text;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 3200);
+}
+
+// confirm() 대신 쓰는 확인 창. 웹 앱은 다른 주소의 iframe 안에서 열려 브라우저가 confirm을 막을 수 있다
+function ask(message, okLabel) {
+  return new Promise(resolve => {
+    const root = document.getElementById('modal');
+    const close = (v) => { root.replaceChildren(); resolve(v); };
+    root.replaceChildren(el('div', { class: 'backdrop' }, el('div', { class: 'modal', role: 'dialog' }, [
+      el('p', {}, message),
+      el('div', { class: 'row end' }, [
+        el('button', { class: 'btn', onclick: () => close(false) }, '취소'),
+        el('button', { class: 'btn primary', onclick: () => close(true) }, okLabel || '확인')
+      ])
+    ])));
+  });
+}
+
+/* ---------- 화면 ---------- */
+
+function render(toTop) {
+  const y = window.scrollY;
+  document.getElementById('app').replaceChildren(renderHeader(), el('main', { class: 'wrap' }, renderMain()));
+  window.scrollTo(0, toTop ? 0 : y);
+}
+
+function renderHeader() {
+  return el('header', {}, el('div', { class: 'wrap' }, [
+    el('div', { class: 'brand' }, [el('span', { class: 'brand-icon' }, 'ㅁ'), '말이음 - 신길한국어센터', el('small', {}, 'admin')])
+  ]));
+}
+
+function renderMain() {
+  if (S.loading) return el('div', { class: 'card empty' }, [el('span', { class: 'spinner' }), '불러오는 중이에요…']);
+  if (S.loadError) {
+    return el('div', { class: 'card' }, [el('div', { class: 'err' }, S.loadError), el('button', { class: 'btn', onclick: load }, '다시 시도')]);
+  }
+  return S.teacher ? renderTeacher() : renderOverview();
+}
+
+async function load() {
+  S.loading = true; S.loadError = '';
+  render();
+  try {
+    S.teachers = await call('adminLoad');
+  } catch (e) {
+    S.loadError = '불러오지 못했어요. ' + msg(e);
+  }
+  S.loading = false;
+  render();
+}
+
+/* ---------- 모든 선생님 ---------- */
+
+function renderOverview() {
+  const box = el('div');
+  box.appendChild(el('div', { class: 'bar' }, [
+    el('h2', {}, '선생님들'),
+    el('span', { class: 'muted' }, S.teachers.length ? `${S.teachers.length}명` : ''),
+    el('span', { class: 'grow' }),
+    el('button', { class: 'btn', onclick: load }, '새로고침')
+  ]));
+  if (S.teachers.length === 0) {
+    box.appendChild(el('div', { class: 'card empty' }, '아직 넣은 선생님이 없어요. 아래에서 선생님 시트를 넣어 주세요.'));
+  } else {
+    box.appendChild(table(['이름', '학생', '활동', '최근 7일', '단원', '마지막 학습', '마지막 작업', ''], S.teachers.map(teacherRow), [1, 2, 3, 4]));
+    box.appendChild(el('p', { class: 'muted small' }, '이름을 누르면 그 선생님의 학생 기록·작업 기록·단원을 볼 수 있어요.'));
+  }
+  box.appendChild(renderAddForm());
+  return box;
+}
+
+function teacherRow(t) {
+  const remove = el('button', { class: 'btn small danger', onclick: (e) => { e.stopPropagation(); removeTeacher(t); } }, '빼기');
+  if (t.error) {
+    return el('tr', {}, [el('td', {}, t.name), el('td', { class: 'err-cell', colspan: 6 }, t.error), el('td', {}, remove)]);
+  }
+  const work = t.lastWork ? [t.lastWork.action, el('div', { class: 'muted small' }, fmtDate(t.lastWork.at))] : '-';
+  return el('tr', { class: 'clickable', onclick: () => openTeacher(t.id) }, [
+    el('td', {}, [el('button', { class: 'link' }, t.name), el('div', { class: 'muted small' }, t.sheetName)]),
+    el('td', { class: 'num' }, t.students),
+    el('td', { class: 'num' }, t.activities),
+    el('td', { class: 'num' }, t.recent7),
+    el('td', { class: 'num' }, t.units),
+    el('td', { class: 'when' }, fmtDate(t.lastStudyAt)),
+    el('td', {}, work),
+    el('td', {}, remove)
+  ]);
+}
+
+function renderAddForm() {
+  const f = S.form;
+  return el('div', { class: 'card', style: 'margin-top:26px' }, [
+    el('h3', {}, '선생님 넣기'),
+    el('p', { class: 'muted small', style: 'margin-bottom:12px' },
+      "선생님이 자기 시트를 이 admin 계정에 '뷰어'로 공유해야 읽을 수 있어요. 시트 주소는 그 시트를 열면 주소창에 보이는 주소예요. admin 자기 시트도 같은 방법으로 넣어요."),
+    el('div', { class: 'add-form' }, [
+      el('label', { class: 'f' }, ['이름', el('input', { type: 'text', value: f.name, maxlength: 30, oninput: (e) => { f.name = e.target.value; } })]),
+      el('label', { class: 'f' }, ['시트 주소', el('input', { type: 'text', value: f.url, placeholder: SHEET_URL + '…', oninput: (e) => { f.url = e.target.value; } })]),
+      el('button', { class: 'btn primary', disabled: S.busy, onclick: addTeacher }, S.busy ? '확인하는 중…' : '넣기')
+    ]),
+    S.formError ? el('div', { class: 'err' }, S.formError) : null
+  ]);
+}
+
+async function addTeacher() {
+  S.busy = true; S.formError = '';
+  render();
+  try {
+    S.teachers = await call('adminAddTeacher', S.form.name, S.form.url);
+    toast(`${S.form.name.trim()} · 목록에 넣었어요.`);
+    S.form = { name: '', url: '' };
+  } catch (e) {
+    S.formError = msg(e);
+  }
+  S.busy = false;
+  render();
+}
+
+async function removeTeacher(t) {
+  // 이름에 '선생님'을 붙여 넣는 경우가 많아 이름 뒤에 '선생님'을 덧붙이지 않는다
+  if (!(await ask(`${t.name} · 목록에서 뺄까요?\n그 선생님 시트는 지우지 않아요.`, '빼기'))) return;
+  try {
+    S.teachers = await call('adminRemoveTeacher', t.id);
+    render();
+  } catch (e) {
+    toast(msg(e));
+  }
+}
+
+/* ---------- 선생님 한 명 ---------- */
+
+async function openTeacher(id) {
+  S.teacher = id; S.tab = 'records'; S.student = null;
+  S.detail = null; S.detailError = ''; S.detailLoading = true;
+  render(true);
+  try {
+    S.detail = await call('adminTeacher', id);
+  } catch (e) {
+    S.detailError = '불러오지 못했어요. ' + msg(e);
+  }
+  S.detailLoading = false;
+  if (S.teacher === id) render();
+}
+
+function renderTeacher() {
+  const t = S.teachers.find(x => x.id === S.teacher) || { name: '', id: S.teacher };
+  const d = S.detail;
+  const box = el('div');
+  box.appendChild(el('div', { class: 'bar' }, [
+    el('button', { class: 'btn small', onclick: () => { S.teacher = null; S.detail = null; render(true); } }, '← 모든 선생님'),
+    el('h2', {}, (d && d.name) || t.name),
+    d ? el('span', { class: 'muted' }, d.sheetName) : null,
+    el('span', { class: 'grow' }),
+    el('a', { href: SHEET_URL + encodeURIComponent(S.teacher) + '/edit', target: '_blank', rel: 'noopener', class: 'small' }, '시트 열기 ↗'),
+    el('button', { class: 'btn', onclick: () => openTeacher(S.teacher) }, '새로고침')
+  ]));
+  if (S.detailLoading) {
+    box.appendChild(el('div', { class: 'card empty' }, [el('span', { class: 'spinner' }), '불러오는 중이에요…']));
+    return box;
+  }
+  if (S.detailError) {
+    box.appendChild(el('div', { class: 'card' }, [el('div', { class: 'err' }, S.detailError), el('button', { class: 'btn', onclick: () => openTeacher(S.teacher) }, '다시 시도')]));
+    return box;
+  }
+  const tabs = [['records', `학생 기록 ${d.students.length}`], ['log', `작업 기록 ${d.log.length}`], ['units', `단원 ${d.units.length}`]];
+  box.appendChild(el('nav', { class: 'tabs' }, tabs.map(([id, name]) =>
+    el('button', { 'aria-current': S.tab === id ? 'page' : null, onclick: () => { S.tab = id; S.student = null; render(); } }, name))));
+  if (S.tab === 'log') box.appendChild(renderLog(d));
+  else if (S.tab === 'units') box.appendChild(renderUnits(d));
+  else box.appendChild(S.student != null ? renderStudent(d, S.student) : renderStudents(d));
+  return box;
+}
+
+function renderStudents(d) {
+  if (d.students.length === 0) return el('div', { class: 'card empty' }, '아직 이 시트에 학생 기록이 없어요.');
+  const box = el('div');
+  box.appendChild(table(['이름', '활동', '최근 7일', '평균 정답률', '마지막 학습'], d.students.map(s =>
+    el('tr', { class: 'clickable', onclick: () => { S.student = s.name; render(true); } }, [
+      el('td', {}, el('button', { class: 'link' }, s.name)),
+      el('td', { class: 'num' }, s.count),
+      el('td', { class: 'num' }, s.recent7),
+      el('td', { class: 'num' }, pct(s.avgPercent)),
+      el('td', { class: 'when' }, fmtDate(s.lastAt))
+    ])), [1, 2, 3]));
+  box.appendChild(el('p', { class: 'muted small' }, d.results.length >= RESULT_ROWS_MAX
+    ? `최근 활동 ${RESULT_ROWS_MAX}개까지 보여요. 더 오래된 기록은 그 시트의 '결과' 탭에 있어요.`
+    : `학생 ${d.students.length}명 · 활동 ${d.results.length}개. 이름을 누르면 그 학생의 활동을 볼 수 있어요.`));
+  return box;
+}
+
+function renderStudent(d, name) {
+  const rows = d.results.filter(r => r.student === name).sort((a, b) => (a.studiedAt < b.studiedAt ? 1 : -1));
+  const sum = d.students.find(s => s.name === name) || { count: 0, recent7: 0, avgPercent: 0 };
+  const box = el('div');
+  box.appendChild(el('div', { class: 'row', style: 'margin-bottom:14px' }, [
+    el('button', { class: 'btn small', onclick: () => { S.student = null; render(true); } }, '← 모든 학생'),
+    el('h3', { style: 'margin:0' }, name)
+  ]));
+  box.appendChild(el('div', { class: 'row', style: 'margin-bottom:14px' }, [
+    el('div', { class: 'stat' }, [el('b', {}, sum.count), el('span', { class: 'muted small' }, '활동')]),
+    el('div', { class: 'stat' }, [el('b', {}, sum.recent7), el('span', { class: 'muted small' }, '최근 7일')]),
+    el('div', { class: 'stat' }, [el('b', {}, `${sum.avgPercent}%`), el('span', { class: 'muted small' }, '평균 정답률')])
+  ]));
+  box.appendChild(table(['학습 시각', '단원', '활동', '점수', '정답 · 오답', '정답률'], rows.map(r => el('tr', {}, [
+    el('td', { class: 'when' }, fmtDate(r.studiedAt)), el('td', {}, r.unit), el('td', {}, r.activity),
+    el('td', { class: 'num' }, r.score), el('td', { class: 'num' }, `${r.correct} · ${r.wrong}`), el('td', { class: 'num' }, pct(r.percent))
+  ])), [3, 4, 5]));
+  return box;
+}
+
+function renderLog(d) {
+  if (d.log.length === 0) {
+    return el('div', { class: 'card empty' }, '아직 작업 기록이 없어요. 선생님 페이지에서 단원을 저장하거나 설정을 바꾸면 여기에 남아요.');
+  }
+  const box = el('div');
+  box.appendChild(table(['시각', '작업', '대상', '자세히'], d.log.map(w => el('tr', {}, [
+    el('td', { class: 'when' }, fmtDate(w.at)), el('td', {}, w.action), el('td', {}, w.target || '-'), el('td', { class: 'muted' }, w.detail || '-')
+  ]))));
+  box.appendChild(el('p', { class: 'muted small' }, d.log.length >= LOG_ROWS_MAX
+    ? `최근 작업 ${LOG_ROWS_MAX}개까지 보여요. 더 오래된 기록은 그 시트의 '작업 기록' 탭에 있어요.`
+    : "선생님 페이지에서 바꾼 것만 남아요. 시트를 직접 고친 것은 남지 않아요."));
+  return box;
+}
+
+function renderUnits(d) {
+  if (d.units.length === 0) return el('div', { class: 'card empty' }, '이 시트에는 아직 단원이 없어요.');
+  return table(['', '제목', '난이도', '단어', '문법', '문제'], d.units.map((u, i) => el('tr', {}, [
+    el('td', { class: 'muted' }, i + 1), el('td', {}, u.title), el('td', {}, levelChip(u.level)),
+    el('td', { class: 'num' }, u.vocabulary), el('td', { class: 'num' }, u.grammar), el('td', { class: 'num' }, u.quizzes)
+  ])), [3, 4, 5]);
+}
+
+load();
+})();
+</script>
+</body>
+</html>

@@ -59,11 +59,21 @@ function makeFakeAppsScript(opts) {
   const env = {
     sheets,
     props,
+    // admin 프로젝트(Admin.gs)가 공유받아 여는 시트. { 시트 id: { name, sheets } }. sheets는 다른 가짜의 env.sheets를 그대로 쓴다
+    spreadsheets: opts.spreadsheets || {},
     owner: 'owner' in opts ? opts.owner : 'teacher@example.com',
     visitor: 'visitor' in opts ? opts.visitor : 'teacher@example.com'
   };
   env.services = {
-    SpreadsheetApp: { getActiveSpreadsheet: () => spreadsheet },
+    SpreadsheetApp: {
+      getActiveSpreadsheet: () => spreadsheet,
+      // 공유받지 않은 시트는 실제처럼 열다가 실패한다
+      openById: (id) => {
+        const s = env.spreadsheets[id];
+        if (!s) throw new Error('You do not have permission to access the requested document.');
+        return { getName: () => s.name, getSheetByName: (n) => s.sheets.get(n) || null };
+      }
+    },
     LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
     ContentService: {
       MimeType: { JSON: 'application/json' },
