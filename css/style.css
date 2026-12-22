@@ -1061,6 +1061,13 @@ label {
   border-color: var(--yellow-line);
 }
 
+/* 낱말을 다 놓았을 때 붙는 문장 끝 부호. 마지막 낱말에 바짝 붙인다 */
+.so-end {
+  margin-left: -4px;
+  font-size: 1.2rem;
+  font-weight: 760;
+}
+
 .ox-sentence {
   margin-bottom: 18px;
   padding: 34px 24px;

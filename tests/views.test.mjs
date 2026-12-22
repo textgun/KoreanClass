@@ -41,10 +41,10 @@ test('빈칸 채우기 보기에 정답이 있다', () => {
   }
 });
 
-test('문장 순서 문제의 단어를 이으면 원래 문장이 된다', () => {
+test('문장 순서 문제의 단어를 잇고 끝 부호를 붙이면 원래 문장이 된다', () => {
   const qs = fn('generateSentenceOrderQuestions')(unit);
   assert.ok(qs.length > 0);
-  for (const q of qs) assert.equal(q.words.join(' '), q.original);
+  for (const q of qs) assert.equal(q.words.join(' ') + q.end, q.original);
 });
 
 test('OX 문제의 X 문장은 원래 예문과 다르다', () => {
@@ -442,4 +442,41 @@ test('빈칸 보기에 어휘 기본형이 없고, 오답도 정답과 같은 �
   const qs = fn('generateFillBlankQuestions')(u);
   assert.equal(qs.length, 3);
   for (const q of qs) assert.deepEqual([...q.options].sort(), ['물을', '사과를', '책을']);
+});
+
+// 화면 함수가 만든 요소를 들여다보는 가짜 DOM. 태그·속성·자식 글자만 기억한다
+function domApp() {
+  const app = loadApp();
+  const node = tag => ({
+    tag, className: '', children: [], attrs: {}, style: {}, classList: { add() {}, remove() {} },
+    setAttribute(k, v) { this.attrs[k] = v; },
+    appendChild(c) { this.children.push(c); return c; },
+    append(...cs) { cs.forEach(c => this.appendChild(c)); },
+    addEventListener() {},
+    get textContent() { return this.children.map(c => typeof c === 'string' ? c : c.textContent).join(''); }
+  });
+  Object.assign(app.ctx, { render() {}, toast() {}, window: {}, setTimeout() {},
+    document: { createElement: node, createTextNode: s => s, querySelector: () => null, querySelectorAll: () => [] } });
+  const state = app.get('state');
+  state.units = [sampleUnit()];
+  state.currentUnitId = state.units[0].id;
+  return { ...app, state };
+}
+const findAll = (n, pred, out = []) => {
+  if (n && typeof n === 'object') { if (pred(n)) out.push(n); (n.children || []).forEach(c => findAll(c, pred, out)); }
+  return out;
+};
+
+test('문장 순서 낱말에는 끝 부호가 없고, 낱말을 다 놓으면 문장 끝에 부호가 붙는다', () => {
+  const { ctx, state } = domApp();
+  ctx.initGame('sentorder');
+  const g = state.game;
+  const q = g.questions[0];
+  assert.ok(q.words.every(w => !/[.?!]$/.test(w)), q.words.join(' '));
+  const marks = () => findAll(ctx.renderSentenceOrderGame(), n => n.className === 'so-end');
+  assert.equal(marks().length, 0);
+  g.placed = g.bank.slice(0, -1);
+  assert.equal(marks().length, 0);
+  g.placed = g.bank.slice();
+  assert.deepEqual(marks().map(n => n.textContent), ['.']);
 });

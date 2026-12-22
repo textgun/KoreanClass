@@ -376,12 +376,20 @@ function generateFillBlankQuestions(unit) {
   }));
 }
 
+// 문장 끝 부호를 떼고 낱말만 남긴다. 부호가 붙은 낱말이 있으면 마지막 자리가 보인다 (OX와 같은 이유)
+function splitSentenceEnd(sentence) {
+  const s = String(sentence || '').trim();
+  const end = s.match(/[.?!]+$/)?.[0] || '';
+  return { body: s.slice(0, s.length - end.length).trim().split(/\s+/).join(' '), end };
+}
+
 function generateSentenceOrderQuestions(unit) {
   const qs = [];
   unit.grammar.forEach(g => {
     (g.examples || []).forEach(ex => {
-      const words = ex.ko.split(' ');
-      if (words.length >= 3) qs.push({ words, original: ex.ko, example: ex });
+      const { body, end } = splitSentenceEnd(ex.ko);
+      const words = body.split(' ');
+      if (words.length >= 3) qs.push({ words, end, answers: [body], original: ex.ko.trim(), example: ex });
     });
   });
   return shuffle(qs).slice(0, Math.min(6, qs.length));
@@ -952,6 +960,8 @@ function renderSentenceOrderGame() {
   const target = el('div', { class: 'so-target' });
   if (g.placed.length === 0) target.appendChild(el('span', { class: 'text-muted' }, t('soInstruction')));
   g.placed.forEach((p, i) => target.appendChild(el('div', { class: 'so-word', onClick: () => { if (g.answering) return; g.placed.splice(i, 1); render(); }}, p.w)));
+  // 낱말을 다 놓으면 떼어 둔 문장 끝 부호를 붙여 완성 문장으로 보여 준다
+  if (q.end && g.placed.length === q.words.length) target.appendChild(el('span', { class: 'so-end' }, q.end));
   root.appendChild(target);
 
   const bank = el('div', { class: 'so-bank' });
@@ -978,7 +988,7 @@ function submitSO(q = state.game?.questions[state.game.index]) {
   const g = state.game;
   if (!lockAnswer(g, q)) return;
   const made = g.placed.map(p => p.w).join(' ');
-  const correct = made === q.original;
+  const correct = q.answers.includes(made);
   if (correct) {
     const points = 25 + g.combo * 5;
     g.score += points; g.correct++; g.combo++; g.maxCombo = Math.max(g.maxCombo, g.combo);
