@@ -90,3 +90,22 @@ test('13과 글자 조합은 자모 조합표에서 내서 모음 정답이 여�
     assert.ok(answers.size>=2,u.title);
   }
 });
+
+test('받침 있는 글자가 없는 과는 범례에 받침을 보이지 않는다',()=>{
+  const {ctx,get} = loadApp();
+  const node = () => ({
+    children:[], style:{}, classList:{add(){}},
+    setAttribute(k,v){ this[k]=v; },
+    appendChild(child){ this.children.push(child); if(typeof child==='string') this.textContent=child; },
+    append(...children){ children.forEach(c=>this.appendChild(c)); }
+  });
+  Object.assign(ctx,{document:{createElement:node,createTextNode:s=>s}});
+  const t = get('t');
+  for(const u of get('PRIMER')){
+    const key = ctx.primerGuide(u).children.find(c=>c.className==='primer-key');
+    const labels = key.children.map(c=>c.textContent);
+    // 12과(꿈)와 14과부터는 받침 있는 글자가 있다
+    const finals = u.number===12 || u.number>=14;
+    assert.deepEqual(labels,[t('firstSound'),t('vowelSound'),...(finals?[t('finalSound')]:[])],u.title);
+  }
+});

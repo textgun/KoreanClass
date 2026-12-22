@@ -94,7 +94,9 @@ function primerGuide(unit) {
     });
     box.appendChild(pairs);
   } else if (unit.note) box.appendChild(el('h3', {}, unit.note));
-  const labels = ['firstSound','vowelSound','finalSound'];
+  // 받침이 있는 글자가 없는 과에서는 범례에 '받침'을 두지 않는다
+  const hasFinal = [...unit.letters].some(ch => splitBlock(ch).length === 3);
+  const labels = ['firstSound','vowelSound','finalSound'].slice(0, hasFinal ? 3 : 2);
   box.appendChild(el('div', { class: 'primer-key' }, labels.map((name,i) => el('span', {class:'part-' + i}, t(name)))));
   const grid = el('div', { class: 'primer-grid' });
   for (const ch of unit.letters) {
