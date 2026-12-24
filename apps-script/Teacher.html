@@ -209,7 +209,8 @@ const S = {
   editor: null,           // { unit, fromAi, dirty, error }
   ai: { markdown: '', text: '', file: null, level: 'basic', provider: null, running: false, error: '' },
   importText: '', importError: '',
-  settingsForm: null
+  settingsForm: null,
+  studentCode: null         // 설정 탭에서 고치는 중인 학생 링크 코드. null이면 저장된 값을 보인다
 };
 
 /* ---------- 도우미 ----------
@@ -299,8 +300,14 @@ function renderHeader() {
     el('div', { class: 'brand' }, [el('span', { class: 'brand-icon' }, 'ㅁ'), '말이음 - 신길한국어센터', el('small', {}, '선생님')]),
     el('nav', {}, tabs.map(([id, name]) => el('button', { 'aria-current': S.tab === id ? 'page' : null, onclick: () => go(id) }, name))),
     el('span', { class: 'grow' }),
-    el('a', { href: STUDENT_URL, target: '_blank', rel: 'noopener', class: 'small' }, '학생 페이지 열기 ↗')
+    el('a', { href: studentUrl(), target: '_blank', rel: 'noopener', class: 'small' }, '학생 페이지 열기 ↗')
   ]));
+}
+
+// 이 선생님의 학생 링크. 코드는 설정 탭에 적은 것이고, 비어 있으면 기본 주소다
+function studentUrl() {
+  const code = S.settings && S.settings.studentCode;
+  return STUDENT_URL + (code ? '?t=' + code : '');
 }
 
 async function go(tab) {
@@ -1527,7 +1534,11 @@ function renderSettings() {
     ]),
     el('div', { class: 'card' }, [
       el('h3', {}, '학생 페이지'),
-      el('p', {}, el('a', { href: STUDENT_URL, target: '_blank', rel: 'noopener' }, STUDENT_URL)),
+      el('p', {}, el('a', { href: studentUrl(), target: '_blank', rel: 'noopener' }, studentUrl())),
+      el('label', { class: 'f' }, '학생 링크 코드'),
+      el('input', { type: 'text', maxlength: '20', value: S.studentCode ?? s.studentCode, oninput: e => { S.studentCode = e.target.value; } }),
+      el('div', { class: 'small muted', style: 'margin-top:4px' }, 'admin에게 받은 코드를 적으면 위 주소가 우리 학생 링크로 바뀌어요. 받은 코드가 없으면 비워 두세요.'),
+      el('div', { class: 'row end', style: 'margin:10px 0' }, el('button', { class: 'btn primary', disabled: !!S.busy, onclick: saveStudentCode }, '코드 저장')),
       el('p', { class: 'muted small', style: 'margin-top:6px' }, "단원은 이 구글 시트의 '단원' 탭에, 학생 기록은 '결과' 탭에 있어요.")
     ])
   ]);
@@ -1540,6 +1551,20 @@ async function saveSettings() {
   try {
     S.settings = await call('teacherSaveSettings', { provider: f.provider, claudeModel: f.claudeModel, geminiModel: f.geminiModel, claudeKey: f.claudeKey, geminiKey: f.geminiKey });
     S.settingsForm = null;
+    toast('저장했어요.');
+  } catch (e) {
+    toast(msg(e));
+  }
+  S.busy = '';
+  render();
+}
+
+async function saveStudentCode() {
+  S.busy = 'settings';
+  render();
+  try {
+    S.settings = await call('teacherSaveStudentCode', S.studentCode ?? S.settings.studentCode);
+    S.studentCode = null;
     toast('저장했어요.');
   } catch (e) {
     toast(msg(e));

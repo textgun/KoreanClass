@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
-import { loadApp, fakeLocalStorage, read, sampleUnit } from './helpers.mjs';
+import { loadApp, loadAppsScript, fakeLocalStorage, read, sampleUnit } from './helpers.mjs';
 
 const ADMIN = 'https://script.example.test/admin/exec';
 const B = 'https://script.example.test/b/exec';
@@ -108,4 +108,24 @@ test('config.js에 등록한 코드와 주소의 모양이 맞고, 주소가 겹
   }
   const urls = [vm.runInContext('RESULTS_URL', ctx), ...teachers.map(([, url]) => url)];
   assert.equal(new Set(urls).size, urls.length);
+});
+
+/* ---------- 선생님 페이지 ---------- */
+
+test('선생님이 적은 학생 링크 코드가 저장되고 작업 기록에 남는다. 비우면 기본 주소로 돌아간다', () => {
+  const app = loadAppsScript();
+  const save = (v) => app.get('teacherSaveStudentCode')(v).studentCode;
+  assert.equal(app.get('teacherLoad')().settings.studentCode, '');
+  assert.equal(save(' b '), 'b');
+  assert.equal(save('b'), 'b'); // 같은 값이면 기록하지 않는다
+  assert.equal(app.get('teacherLoad')().settings.studentCode, 'b');
+  assert.equal(save(''), '');
+  assert.deepEqual(app.plain(app.rows('작업 기록').slice(1).map((r) => [r[1], r[2]])), [['학생 링크', 'b'], ['학생 링크', '기본 주소']]);
+});
+
+test('학생 링크 코드 모양이 이상하거나 선생님 계정이 아니면 저장하지 않는다', () => {
+  const app = loadAppsScript();
+  for (const bad of ['김선생', 'a b', 'A', 'x&y=1', 'a'.repeat(21)]) assert.throws(() => app.get('teacherSaveStudentCode')(bad), /코드에는/, bad);
+  assert.equal(app.env.props.has('STUDENT_CODE'), false);
+  assert.throws(() => loadAppsScript({ visitor: '' }).get('teacherSaveStudentCode')('b'), /선생님 계정/);
 });

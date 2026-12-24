@@ -223,6 +223,18 @@ function teacherSaveSettings(s) {
   return settingsView_();
 }
 
+// 학생 링크 끝의 ?t=코드. js/config.js의 TEACHERS에 등록한 코드와 같아야 학생 링크가 열린다. 비우면 기본 주소
+function teacherSaveStudentCode(code) {
+  requireOwner_();
+  code = String(code == null ? '' : code).trim();
+  if (!/^[a-z0-9-]{0,20}$/.test(code)) throw new Error('코드에는 영어 소문자·숫자·- 만 20자까지 쓸 수 있어요.');
+  const p = PropertiesService.getScriptProperties();
+  if (code === (p.getProperty('STUDENT_CODE') || '')) return settingsView_();
+  if (code) p.setProperty('STUDENT_CODE', code); else p.deleteProperty('STUDENT_CODE');
+  logWork_('학생 링크', code || '기본 주소', '');
+  return settingsView_();
+}
+
 // AI로 단원을 만들 때만 키를 선생님 페이지로 내려보낸다. 호출은 브라우저가 한다 (context-notes 결정 17)
 function teacherAiConfig(provider) {
   requireOwner_();
@@ -473,7 +485,8 @@ function settingsView_() {
     claudeModel: p.getProperty('CLAUDE_MODEL') || AI_DEFAULTS.claudeModel,
     geminiModel: p.getProperty('GEMINI_MODEL') || AI_DEFAULTS.geminiModel,
     claudeKey: mask_(p.getProperty('CLAUDE_KEY')),
-    geminiKey: mask_(p.getProperty('GEMINI_KEY'))
+    geminiKey: mask_(p.getProperty('GEMINI_KEY')),
+    studentCode: p.getProperty('STUDENT_CODE') || ''
   };
 }
 
