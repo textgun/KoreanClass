@@ -17,15 +17,19 @@ let state = {
 let shownView = null;
 let listScrollY = 0;
 
+// 링크가 잘못됐으면 안내 말고 갈 곳이 없다. 결과를 어느 선생님에게 보낼지 모르기 때문이다.
+// 이름이 없으면 이름 입력 말고 갈 곳이 없다. 결과를 누구 것으로 보낼지 모르기 때문이다
+function currentView() { return BAD_LINK ? 'bad-link' : state.currentStudent ? state.view : 'name'; }
+
 function render() {
   const app = $('#app');
-  // 이름이 없으면 이름 입력 말고 갈 곳이 없다. 결과를 누구 것으로 보낼지 모르기 때문이다
-  const v = state.currentStudent ? state.view : 'name';
+  const v = currentView();
   // 목록을 지우기 전에 위치를 적어 둔다. 지우고 나면 페이지가 짧아져 위치가 0으로 줄어든다
   if (shownView === 'student' && v !== 'student') listScrollY = window.scrollY;
   app.innerHTML = '';
 
   const map = {
+    'bad-link': renderBadLinkPage,
     'name': renderNamePage,
     'student': renderStudent, 'student-unit': renderStudentUnit,
     'student-activity': renderStudentActivity, 'student-result': renderStudentResult
@@ -37,7 +41,7 @@ function render() {
   // 단원·활동·결과 화면은 맨 위부터 보이고, 목록으로 돌아오면 누르던 자리로 간다.
   // 같은 화면을 다시 그릴 때(게임 진행, 언어 바꾸기)와 처음 열 때는 그대로 둔다.
   // 그리는 중에 화면이 바뀌어 render가 한 번 더 불렸을 수 있어(없어진 단원) 지금 화면을 다시 읽는다
-  const now = state.currentStudent ? state.view : 'name';
+  const now = currentView();
   if (shownView !== null && now !== shownView) {
     if (now === 'student') window.scrollTo(0, listScrollY);
     else if (['student-unit', 'student-activity', 'student-result'].includes(now)) window.scrollTo(0, 0);
@@ -86,6 +90,14 @@ function goStudentHome() {
   state.currentActivity = null;
   state.game = null;
   render();
+}
+
+// 등록 안 된 코드로 열었을 때. 아무 데도 보내지 않으므로 활동을 시작하지 못하게 한다
+function renderBadLinkPage() {
+  return el('div', { class: 'panel', style: 'max-width:440px; margin:40px auto 0' }, [
+    el('h2', {}, t('badLinkTitle')),
+    el('p', { class: 'text-muted', style: 'line-height:1.6; margin:0' }, t('badLinkHelp'))
+  ]);
 }
 
 // 처음 열 때와 상단 이름을 눌렀을 때 쓴다. 학습 기록은 이 기기에 그대로 남는다

@@ -73,7 +73,7 @@ function renderStudent() {
 
   const panel = el('div', { class: 'panel' });
   const visibleUnits = allUnits();
-  if (RESULTS_URL && !state.unitsLoading) {
+  if (SHEET_URL && !state.unitsLoading) {
     head.appendChild(el('button', {class:'btn btn-ghost btn-sm',onClick:refreshStudentUnits}, '↻ ' + t('refreshUnits')));
   }
   if (visibleUnits.length === 0) {

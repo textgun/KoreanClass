@@ -16,16 +16,19 @@ export function fakeLocalStorage(initial = {}) {
 }
 
 // index.html과 같은 순서로 올린다. app.js는 화면을 그리므로 뺀다.
-// config.js의 RESULTS_URL은 실제 시트 주소라 테스트마다 resultsUrl(기본 '')로 바꿔 끼운다.
-// 그래야 테스트가 진짜 시트로 보내지 않는다
-export function loadApp({ resultsUrl = '', fetch, localStorage = fakeLocalStorage() } = {}) {
+// config.js의 RESULTS_URL·TEACHERS는 실제 시트 주소라 테스트마다 resultsUrl(기본 '')·teachers(기본 {})로 바꿔 끼운다.
+// 그래야 테스트가 진짜 시트로 보내지 않는다. search는 학생 링크의 ? 뒤다 (예: '?t=b')
+export function loadApp({ resultsUrl = '', teachers = {}, search = '', fetch, localStorage = fakeLocalStorage() } = {}) {
   let config = read('js/config.js');
   const line = /^const RESULTS_URL = '[^']*';$/m;
   if (!line.test(config)) throw new Error('config.js에서 RESULTS_URL 줄을 찾지 못했습니다');
   config = config.replace(line, `const RESULTS_URL = ${JSON.stringify(resultsUrl)};`);
+  const list = /^const TEACHERS = \{[\s\S]*?^\};$/m;
+  if (!list.test(config)) throw new Error('config.js에서 TEACHERS를 찾지 못했습니다');
+  config = config.replace(list, `const TEACHERS = ${JSON.stringify(teachers)};`);
   const ctx = vm.createContext({
     console: { warn() {}, log: console.log, error: console.error },
-    localStorage,
+    localStorage, URLSearchParams, location: { search },
     fetch: fetch || (async () => { throw new Error('fetch가 불렸습니다'); }),
     setTimeout, clearTimeout, setInterval, clearInterval
   });

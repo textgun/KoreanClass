@@ -6,6 +6,12 @@ const BRAND_SUB = '- 신길한국어센터';
 // 비어 있으면 결과를 보내지 않고 이 기기에 모아 둔다. 주소를 넣으면 다음에 열 때 한꺼번에 보낸다
 const RESULTS_URL = 'https://script.google.com/macros/s/AKfycbwwC7zMQknZHRRVVPDbbmQoU9Grtpn0gIrqjWsdJrgomfrI6FohaCBDDmWa9fQEgyT2/exec';
 
+// 다른 선생님의 학생용 배포 주소. 학생 링크 끝에 ?t=코드를 붙이면 그 선생님 시트에서 단원을 받고 결과를 보낸다.
+// 코드는 영어 소문자·숫자·- 로 짓는다. 이 파일은 공개되니 실명은 쓰지 않는다. 고친 뒤 npm test로 모양을 확인한다.
+// 예) b: 'https://script.google.com/macros/s/.../exec',
+const TEACHERS = {
+};
+
 const LANGS = [
   { code: 'en', name: 'English' },
   { code: 'zh', name: '中文' },

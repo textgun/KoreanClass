@@ -1,12 +1,20 @@
 // 학생 이름·언어·학습 기록을 이 기기에 저장하고, 시트에서 단원을 받고, 활동 결과를 구글 시트로 보낸다
 
+// 링크 끝의 ?t=코드로 선생님 시트를 고른다. 코드가 없으면 RESULTS_URL(admin 시트)이다.
+// 모르는 코드는 admin 시트로 돌리지 않고 막는다. 돌리면 학생이 모르는 사이 엉뚱한 선생님에게 기록이 간다
+const TEACHER = new URLSearchParams(location.search).get('t');
+const BAD_LINK = TEACHER !== null && !Object.keys(TEACHERS).includes(TEACHER);
+const SHEET_URL = BAD_LINK ? '' : TEACHER === null ? RESULTS_URL : TEACHERS[TEACHER];
+// 받은 단원과 못 보낸 결과는 선생님별로 따로 둔다. 한 기기에서 링크를 바꿔 열어도 섞이지 않는다
+const byTeacher = (key) => TEACHER === null ? key : key + '_' + TEACHER;
+
 const NAME_KEY = 'kc_student_name';
 const LANG_KEY = 'kc_language';
 const STATS_KEY = 'kc_stats_v1';
-const OUTBOX_KEY = 'kc_outbox_v1';
-const ASSIGNED_KEY = 'kc_assigned_v1';
+const OUTBOX_KEY = byTeacher('kc_outbox_v1');
+const ASSIGNED_KEY = byTeacher('kc_assigned_v1');
 let unitRequest = 0;
-const UNITS_KEY = 'kc_units_v1';
+const UNITS_KEY = byTeacher('kc_units_v1');
 // 시트 주소를 오래 비워 두어도 localStorage가 가득 차지 않게 최근 것만 남긴다
 const OUTBOX_MAX = 300;
 const NAME_MAX = 30;
@@ -31,7 +39,7 @@ function loadLocal() {
   state.currentStudent = localStorage.getItem(NAME_KEY) || null;
   state.language = localStorage.getItem(LANG_KEY) || 'en';
   state.stats = { ...defaultStats(), ...readJSON(STATS_KEY, {}) };
-  if (state.currentStudent && RESULTS_URL) {
+  if (state.currentStudent && SHEET_URL) {
     state.units = [];
     state.introIds = [];
     return;
@@ -48,16 +56,16 @@ function saveStats() { writeJSON(STATS_KEY, state.stats); }
 // 시트에서 단원을 받아 이 기기에 남긴다. 못 받으면 마지막으로 받은 단원을 그대로 쓴다.
 // 화면을 다시 그려야 하면 true. 단원이 바뀌었거나, '불러오는 중'·오류를 보여 주고 있을 때다
 async function loadUnits() {
-  if (!RESULTS_URL) return false;
+  if (!SHEET_URL) return false;
   const request = ++unitRequest;
   const student = state.currentStudent;
   state.unitsLoading = true;
   try {
     // 학생 이름은 주소와 방문 기록에 남기지 않는다.
-    const res = student ? await fetch(RESULTS_URL, {
+    const res = student ? await fetch(SHEET_URL, {
       method:'POST', headers:{'Content-Type':'text/plain;charset=UTF-8'},
       body:JSON.stringify({action:'studentUnits',student}), cache:'no-store'
-    }) : await fetch(RESULTS_URL + '?units=1', { cache: 'no-store' });
+    }) : await fetch(SHEET_URL + '?units=1', { cache: 'no-store' });
     const data = await res.json();
     if (request !== unitRequest || student !== state.currentStudent) return false;
     if (!data || !Array.isArray(data.units) || (student && !Array.isArray(data.introIds))) throw new Error('단원 목록이 아닙니다');
@@ -130,7 +138,7 @@ function queueResult(result) {
 
 let _flushing = false;
 async function flushOutbox() {
-  if (!RESULTS_URL || _flushing) return;
+  if (!SHEET_URL || _flushing) return;
   _flushing = true;
   try {
     let box = readJSON(OUTBOX_KEY, []);
@@ -138,7 +146,7 @@ async function flushOutbox() {
       const item = box[0];
       // Apps Script 웹 앱은 CORS 헤더를 주지 않는다. no-cors로 보내면 응답은 못 읽지만 요청은 도착한다.
       // 본문을 문자열로 보내면 text/plain이 되어 사전 요청(preflight)도 생기지 않는다
-      await fetch(RESULTS_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(item) });
+      await fetch(SHEET_URL, { method: 'POST', mode: 'no-cors', body: JSON.stringify(item) });
       // 보내는 사이 새 결과가 들어왔을 수 있어 다시 읽고 보낸 것만 뺀다
       box = readJSON(OUTBOX_KEY, []).filter(r => r.id !== item.id);
       writeJSON(OUTBOX_KEY, box);
@@ -158,7 +166,7 @@ function recordResult(g) {
 
 
 function refreshStudentUnits() {
-  if (!RESULTS_URL) { render(); return; }
+  if (!SHEET_URL) { render(); return; }
   state.units = [];
   state.introIds = [];
   state.loadError = null;
