@@ -1,7 +1,8 @@
 // 선생님들의 시트 사본을 읽어 admin에게 선생님별 학생 기록·작업 기록·단원을 모아 보여 주는 웹 앱 (KoreanClass 시트와 따로 둔 Apps Script 프로젝트)
 
 // 이 프로젝트에는 시트가 붙어 있지 않다. 선생님이 admin 계정에 공유한 시트를 주소로 열어 읽기만 하고, 아무것도 쓰지 않는다.
-// 다른 시트를 여는 권한은 이 프로젝트에만 있다. 선생님 사본(Code.gs)은 @OnlyCurrentDoc으로 자기 시트 하나만 연다 (context-notes 결정 24)
+// 다른 시트를 여는 권한은 이 프로젝트에만 있다. 선생님 사본(Code.gs)은 자기 시트 하나만 연다 (context-notes 결정 24)
+// Code.gs 맨 위의 권한 좁히기 지시는 이름도 여기 적지 않는다. Apps Script가 설명 글 안의 것도 지시로 읽어 시트를 못 열게 된다
 
 // Code.gs와 같은 탭 이름·열 순서. Code.gs를 바꾸면 여기도 맞춘다. tests/admin.test.mjs가 Code.gs로 쓴 시트를 이 파일로 읽어 본다
 const RESULT_SHEET = '결과';

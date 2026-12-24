@@ -1,7 +1,7 @@
 // admin 프로젝트(Admin.gs)가 admin 계정에서만 열리고, Code.gs로 쓴 선생님 시트를 그대로 읽어 모아 보여 주는지 검사하는 테스트
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { loadAppsScript, sampleUnit } from './helpers.mjs';
+import { loadAppsScript, read, sampleUnit } from './helpers.mjs';
 
 const ADMIN = 'admin@example.com';
 const ID_A = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-ab';
@@ -158,4 +158,10 @@ test('google.script.run으로 넘기는 값에 Date가 없다', () => {
   app.get('adminAddTeacher')('김', url(ID_A));
   assert.equal(hasDate(app.get('adminLoad')()), false);
   assert.equal(hasDate(app.get('adminTeacher')(ID_A)), false);
+});
+
+// Apps Script는 @OnlyCurrentDoc을 // 설명 안에 적어도 지시로 읽는다. 그러면 Admin.gs가 openById로 시트를 하나도 못 연다 (2026-12-24 실제로 겪음)
+test('권한을 시트 하나로 좁히는 지시는 Code.gs에만 있다', () => {
+  assert.match(read('apps-script/Code.gs'), /\/\*\* @OnlyCurrentDoc \*\//);
+  assert.doesNotMatch(read('apps-script/Admin.gs'), /@OnlyCurrentDoc/);
 });
